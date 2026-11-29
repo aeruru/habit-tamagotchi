@@ -31,6 +31,10 @@ export function shift(key, days) {
   date.setDate(date.getDate() + days);
   return dateKey(date);
 }
+export function checkInDate(habit, date = dateKey()) {
+  return habit?.period === 'day' && habit.previousDay ? shift(date, -1) : date;
+}
+
 export function periodKey(habit, key) {
   return habit.period === 'week' ? shift(key, -((localDate(key).getDay() + 6) % 7)) : key;
 }
@@ -122,10 +126,11 @@ export function outcome(settings, rows, closed) {
 export function progression(state, id, range, now = dateKey()) {
   const habit = state.habits[id];
   const step = habit.period === 'week' ? 7 : 1;
-  const current = periodKey(habit, now);
+  const activeDate = checkInDate(habit, now);
+  const current = periodKey(habit, activeDate);
   const groups = new Map();
   for (const row of state.records) {
-    if (row.habit !== id || row.date > now || (row.skip && row.period !== habit.period)) continue;
+    if (row.habit !== id || row.date > activeDate || (row.skip && row.period !== habit.period)) continue;
     const key = periodKey(habit, row.date);
     if (!groups.has(key)) groups.set(key, []);
     groups.get(key).push(row);
@@ -134,7 +139,7 @@ export function progression(state, id, range, now = dateKey()) {
   let { start: level } = range;
   let streak = 0;
   for (let date = start; date <= current; date = shift(date, step)) {
-    const closed = shift(date, step) <= now;
+    const closed = shift(date, step) <= activeDate;
     const settings = settingsAt(state, id, date);
     if (!isScheduled(settings, date)) continue;
     const result = outcome(settings, groups.get(date) ?? [], closed);

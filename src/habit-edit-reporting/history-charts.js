@@ -1,4 +1,4 @@
-import { clockOrder, defaultSettings, isScheduled, localDate, measure, outcome, periodKey, settingsAt, shift, valueUnits } from '../habit-engine/index.js';
+import { checkInDate, clockOrder, defaultSettings, effects, isScheduled, localDate, measure, outcome, periodKey, progression, settingsAt, shift, valueUnits } from '../habit-engine/index.js';
 import { esc, labelDate, selected, today, valueDisplay } from './format.js';
 import { categoryFilter, renderPeriodOutcomes } from './history.js';
 
@@ -62,6 +62,7 @@ function periodOutcomes(state, id, habit, records, trackingStart, end) {
   const groups = new Map();
   const results = new Map();
   let first = periodKey(habit, trackingStart);
+  const activeDate = checkInDate(habit, end);
   const daysPerPeriod = habit.period === 'week' ? 7 : 1;
   for (const row of records) {
     if (row.skip && row.period !== habit.period) continue;
@@ -74,7 +75,7 @@ function periodOutcomes(state, id, habit, records, trackingStart, end) {
     const period = periodKey(habit, date);
     if (period < first) return 'inactive';
     if (!results.has(period)) {
-      const closed = shift(period, daysPerPeriod) <= end;
+      const closed = shift(period, daysPerPeriod) <= activeDate;
       const records = groups.get(period) ?? [];
       const settings = settingsAt(state, id, period);
       const status = isScheduled(settings, period) ? outcome(settings, records, closed) : 'inactive';
@@ -230,8 +231,17 @@ function trendRow(state, id, habit, records, weeks, start, end, selectedDate, tr
   const series = valueSeries(records.filter(row => row.date >= start), deadline);
   const values = [...series].map(([unit, points]) => valueChart(unit, points, start, end)).join('') ||
     '<p class="chart-empty">No recorded values in this range.</p>';
+  const assigned = Object.keys(effects).filter(effect => state.assignments[effect] === id);
+  const displayed = assigned.some(effect => effects[effect].max === 7) ? assigned : [...assigned, 'mood'];
+  const levels = displayed.map(effect => {
+    const range = effects[effect];
+    const { level } = progression(state, id, range, end);
+    const label = assigned.includes(effect) ? effect[0].toUpperCase() + effect.slice(1) + ' level' : 'Potential mood level';
+    return label + ' ' + level + ' / ' + range.max;
+  });
   return '<article class="trend-row panel padded" data-trend-habit="' + esc(id) + '">' +
     '<h2><span aria-hidden="true">' + esc(habit.icon) + '</span> ' + esc(habit.name) + '</h2>' +
+    '<p class="trend-pet-level">' + levels.join(' · ') + '</p>' +
     '<div class="trend-row-charts"><div><h3>Activity</h3>' + heatmap(habit, recordsByPeriod, weeks, start, end, selectedDate, status) + '</div>' +
     '<div><h3>Check-in values</h3>' + values + '</div></div></article>';
 }

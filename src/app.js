@@ -1,4 +1,4 @@
-import { defaultSettings, habitCategories, materialize, rowsFor, sceneState, shift } from './habit-engine/index.js';
+import { checkInDate, defaultSettings, habitCategories, materialize, rowsFor, sceneState, shift } from './habit-engine/index.js';
 import { createHabitEditor, showDialog } from './habit-edit-reporting/editor.js';
 import { renderCheckIns } from './habit-edit-reporting/check-ins.js';
 import { esc, labelDate, today } from './habit-edit-reporting/format.js';
@@ -29,6 +29,7 @@ let undo;
 let historicalDate = today();
 let visibleHistoryCount = historyPageSize;
 let checkInCategory = 'health';
+let settingsHabitCategory = 'health';
 let historyCategory = 'all';
 let trendCategory = 'all';
 let trendWeeks = trendRanges[0];
@@ -116,7 +117,7 @@ function renderStatus() {
     (session ? ' <button class="link" data-action="retry">Sync now</button>' :
       account !== 'guest' ? ' <button class="link" data-action="google">Reconnect Google</button>' : '') + testToggle;
 }
-async function synchronize() {
+async function synchronize({ readOnly = false } = {}) {
   if (!session || syncing) return;
   if (googleConnection.expiresAt <= Date.now()) {
     expireGoogleConnection();
@@ -124,6 +125,7 @@ async function synchronize() {
   }
   syncing = true;
   const currentSession = session;
+  const operationKey = key('op:');
   syncStatus = 'Syncing…';
   renderStatus();
   async function run() {
@@ -134,8 +136,16 @@ async function synchronize() {
       await Promise.all(missing.slice(i, i + 8).map(async ([id, file]) => {
         const op = await currentSession.download(file);
         if (op.id !== id) throw new Error('A Google app record did not match its ID.');
-        localStorage.setItem(key('op:' + id), JSON.stringify(op));
+        localStorage.setItem(operationKey + id, JSON.stringify(op));
       }));
+    }
+    if (session !== currentSession) return;
+    if (readOnly) {
+      syncStatus = '';
+      if (missing.length) reload();
+      if (!missing.length || editor.open || main.contains(document.activeElement) && document.activeElement.matches('input, select')) renderStatus();
+      else render();
+      return;
     }
     const snapshot = operations();
     for (const op of snapshot) {
@@ -168,8 +178,9 @@ async function synchronize() {
   try {
     if (navigator.locks) await navigator.locks.request(key('sync'), run);
     else await run();
-    if (localStorage.getItem(key('dirty'))) queueSync();
+    if (session === currentSession && localStorage.getItem(key('dirty'))) queueSync();
   } catch (error) {
+    if (session !== currentSession) return;
     if (error.status === 401) expireGoogleConnection();
     else {
       syncStatus = 'Sync paused · ' + error.message;
@@ -259,6 +270,13 @@ function selectCheckInCategory(category) {
   cards.querySelector('[aria-selected="true"]').focus({ preventScroll: true });
 }
 
+function selectSettingsHabitCategory(category) {
+  if (!Object.hasOwn(habitCategories, category)) return;
+  settingsHabitCategory = category;
+  render();
+  document.getElementById('settings-habits-tab-' + category)?.focus({ preventScroll: true });
+}
+
 function render() {
   const previousCanvas = main.querySelector('canvas');
   main.replaceChildren();
@@ -279,7 +297,7 @@ function render() {
       if (activeDay) heatmap.scrollLeft = Math.max(0, activeDay.offsetLeft - heatmap.clientWidth + 24);
     }
   }
-  else if (page === '#settings') renderSettings(main, state, Boolean(session), email, petChoice);
+  else if (page === '#settings') renderSettings(main, state, Boolean(session), email, petChoice, settingsHabitCategory);
   else home(previousCanvas);
   if (testMode) main.querySelector('.intro')?.insertAdjacentHTML('afterend', '<p class="test-data-status">Test mode · sample check-ins</p>');
   renderStatus();
@@ -302,17 +320,18 @@ document.addEventListener('click', event => {
   const target = event.target.closest('[data-action]');
   if (!target) return;
   const { action, habit: id, id: recordId } = target.dataset;
-  const date = id ? today() : undefined;
+  const date = id ? checkInDate(state.habits[id], today()) : undefined;
   const record = recordId ? state.records.find(row => row.id === recordId) : undefined;
   try {
     switch (action) {
       case 'google': signIn(); break;
       case 'disconnect': disconnect(); break;
-      case 'add-habit': habitDialog(state, openDialog, save, say); break;
+      case 'add-habit': habitDialog(state, openDialog, save, say, undefined, settingsHabitCategory); break;
       case 'edit-habit': habitDialog(state, openDialog, save, say, id); break;
       case 'settings': location.hash = 'settings'; break;
       case 'retry': synchronize(); break;
       case 'cancel': editor.close(); break;
+      case 'settings-habit-category': selectSettingsHabitCategory(target.dataset.category); break;
       case 'check-in-category': selectCheckInCategory(target.dataset.category); break;
       case 'quick': log(id, date, { value: 1 }, undefined, true); break;
       case 'log': logDialog(id, date, undefined, true); break;
@@ -374,9 +393,10 @@ main.addEventListener('change', event => {
   document.getElementById(id)?.focus({ preventScroll: true });
 });
 main.addEventListener('keydown', event => {
-  if (event.target.dataset.action === 'check-in-category') {
+  const { action, category } = event.target.dataset;
+  if (action === 'check-in-category' || action === 'settings-habit-category') {
     const categories = Object.keys(habitCategories);
-    const index = categories.indexOf(checkInCategory);
+    const index = categories.indexOf(category);
     const options = {
       ArrowLeft: categories[(index + categories.length - 1) % categories.length],
       ArrowRight: categories[(index + 1) % categories.length],
@@ -385,7 +405,8 @@ main.addEventListener('keydown', event => {
     };
     if (!Object.hasOwn(options, event.key)) return;
     event.preventDefault();
-    selectCheckInCategory(options[event.key]);
+    const select = action === 'check-in-category' ? selectCheckInCategory : selectSettingsHabitCategory;
+    select(options[event.key]);
     return;
   }
   if (event.target.dataset.action !== 'history-day') return;
@@ -408,6 +429,10 @@ addEventListener('storage', event => {
   }
 });
 addEventListener('online', queueSync);
+function refreshCheckIns() {
+  if (!testMode && !document.hidden) synchronize({ readOnly: true });
+}
+document.addEventListener('visibilitychange', refreshCheckIns);
 let lastDate = today();
 setInterval(() => {
   if (checkInsAvailable()) scene = sceneState(state);
@@ -420,3 +445,4 @@ setInterval(() => {
 setGoogleConnection(restoreGoogleConnection(googleClientId()));
 reload();
 render();
+refreshCheckIns();

@@ -1,11 +1,28 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { effects, habits, materialize, measure, outcome, progression, sceneState, settingsAt, shift, validCheckInNumber } from './index.js';
+import { checkInDate, effects, habits, materialize, measure, outcome, progression, sceneState, settingsAt, shift, validCheckInNumber } from './index.js';
 
 const monday = '2026-11-16';
 const row = (habit, date, value, id = habit + date) => ({ habit, date, value, id });
 const operation = (id, fields) => ({ id, updated: id, start: monday, ...fields });
 const state = records => materialize([operation('1', { records })], monday);
+
+test('previous-day habits keep yesterday open for logging until the next day', () => {
+  const tuesday = shift(monday, 1);
+  const wednesday = shift(monday, 2);
+  const definition = { id: 'hunger', previousDay: true, start: monday };
+  const range = effects.weather;
+  const empty = materialize([operation('1', { habits: [definition] })], tuesday);
+  assert.equal(checkInDate(empty.habits.hunger, tuesday), monday);
+  assert.equal(checkInDate(empty.habits.exercise, tuesday), tuesday);
+  assert.deepEqual(progression(empty, 'hunger', range, tuesday), { level: 3, streak: 0 });
+  assert.deepEqual(progression(empty, 'hunger', range, wednesday), { level: 1, streak: 0 });
+  const logged = materialize([operation('1', {
+    habits: [definition],
+    records: [row('hunger', monday, 4), row('hunger', tuesday, 3)],
+  })], tuesday);
+  assert.deepEqual(progression(logged, 'hunger', range, tuesday), { level: 4, streak: 1 });
+});
 
 test('days off preserve a streak and a missed scheduled day resets it', () => {
   const friday = shift(monday, 4);

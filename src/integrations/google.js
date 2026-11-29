@@ -155,10 +155,10 @@ export function googleSession(token) {
         ]),
       ],
       'Habits': [
-        ['Habit ID', 'Name', 'Period', 'Check-in value type', 'Unit', 'Icon', 'Category'],
+        ['Habit ID', 'Name', 'Period', 'Check-in value type', 'Unit', 'Icon', 'Category', 'Check in for previous day'],
         ...Object.entries(state.habits).map(([id, habit]) => [
           id, habit.name, habit.period, habit.type, habit.type === 'number' ? habit.unit ?? valueUnits.number : valueUnits[habit.type],
-          habit.icon, habitCategories[habit.category],
+          habit.icon, habitCategories[habit.category], Boolean(habit.previousDay),
         ]),
       ],
       'Pet settings': [['Effect', 'Habit ID'], ...Object.entries(state.assignments)],

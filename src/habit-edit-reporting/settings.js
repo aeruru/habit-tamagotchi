@@ -1,5 +1,6 @@
+import { categoryTabs } from './check-ins.js';
 import { petNames } from '../pet-display/web/scene.js';
-import { checkInTypes, clockOrder, effects, habitCategories, maxCheckInNumber, periodKey, settingsAt, validCheckInNumber, weekdays, workdays } from '../habit-engine/index.js';
+import { checkInDate, checkInTypes, clockOrder, effects, habitCategories, maxCheckInNumber, periodKey, settingsAt, validCheckInNumber, weekdays, workdays } from '../habit-engine/index.js';
 import { checked, clockTimeOptions, esc, selectableClockTime, selected, today } from './format.js';
 
 const emojiSuggestions = ['🌱', '💧', '📚', '🏃', '🧘', '🎸', '🥗', '🛌', '✨'];
@@ -12,7 +13,7 @@ function scheduleFor(habit, settings) {
   return habit?.period === 'week' ? 'week' : settings.schedule ?? 'day';
 }
 
-export function renderSettings(main, state, connected, email, pet = 'pig') {
+export function renderSettings(main, state, connected, email, pet = 'pig', category = 'health') {
   const habitEntries = Object.entries(state.habits);
   main.innerHTML = '<header class="intro"><div><h1>Settings<span>.</span></h1></div></header>' +
     '<section class="panel padded"><h2>Google Sheets</h2><p>' + (connected ? 'Connected as ' + esc(email) :
@@ -20,10 +21,12 @@ export function renderSettings(main, state, connected, email, pet = 'pig') {
     (connected ? '' : '<button class="soft" data-action="google">' + (email ? 'Reconnect Google' : 'Connect Google') + '</button> ') +
     (email ? '<button class="soft" data-action="disconnect">Disconnect</button>' : '') + '</section>' +
     '<section class="panel padded"><div class="section-head"><h2>Habits</h2><button class="soft" data-action="add-habit">Add habit</button></div>' +
-    '<div class="history-list">' + habitEntries.map(([id, habit]) =>
+    categoryTabs(category, 'settings-habits', 'settings-habit-category') +
+    '<div class="history-list" role="tabpanel" id="settings-habits-category-content" aria-labelledby="settings-habits-tab-' + category + '">' +
+    (habitEntries.filter(([, habit]) => habit.category === category).map(([id, habit]) =>
       '<article><div><strong><span aria-hidden="true">' + esc(habit.icon) + '</span> ' + esc(habit.name) + '</strong><p>' + scheduleLabels[scheduleFor(habit, settingsAt(state, id, periodKey(habit, today())))] +
-      ' · ' + checkInTypes[habit.type] + ' · ' + habitCategories[habit.category] + '</p></div>' +
-      '<button class="link" data-action="edit-habit" data-habit="' + esc(id) + '">Edit habit</button></article>').join('') +
+      ' · ' + checkInTypes[habit.type] + '</p></div>' +
+      '<button class="link" data-action="edit-habit" data-habit="' + esc(id) + '">Edit habit</button></article>').join('') || '<p>No ' + habitCategories[category].toLowerCase() + ' habits yet.</p>') +
     '</div></section>' +
     '<section class="panel padded"><h2>Pet</h2><label>Animal<select id="pet-choice">' +
     Object.entries(petNames).map(([id, name]) =>
@@ -45,7 +48,7 @@ export function submitSettings(event, save, say) {
   say('Pet effects saved.');
 }
 
-export function habitDialog(state, showDialog, save, say, id) {
+export function habitDialog(state, showDialog, save, say, id, categoryDefault = 'health') {
   const existing = state.habits[id];
   const nameField = '<label>Name<input name="name" required maxlength="80" value="' + esc(existing?.name) + '"></label>';
   const iconField = '<label class="habit-editor-emoji">Emoji<input name="icon" required maxlength="32" list="habit-emoji" value="' +
@@ -63,10 +66,12 @@ export function habitDialog(state, showDialog, save, say, id) {
     '<label>Check-in value<select name="type">' + Object.entries(checkInTypes).map(([type, label]) =>
       '<option value="' + type + '" ' + selected(existing?.type, type) + '>' + label + '</option>').join('') +
     '</select></label></div>' +
+    '<label class="check previous-day"><input type="checkbox" name="previous-day" ' + checked(existing?.previousDay) +
+    '> Check in for the previous day</label>' +
     '<fieldset class="schedule-days"><legend>Scheduled days</legend><div class="habit-editor-options">' +
     dayOptions + '</div></fieldset>' +
     '<label>Category<select name="category">' + Object.entries(habitCategories).map(([value, label]) =>
-      '<option value="' + value + '" ' + selected(existing?.category ?? 'health', value) + '>' + label + '</option>'
+      '<option value="' + value + '" ' + selected(existing?.category ?? categoryDefault, value) + '>' + label + '</option>'
     ).join('') + '</select></label>' +
     '<label>Goal based on<select name="goal-mode">' +
     '<option value="check-in" ' + selected(goalMode, 'check-in') + '>Number of check-ins</option>' +
@@ -148,15 +153,19 @@ export function habitDialog(state, showDialog, save, say, id) {
     }
     const updated = new Date().toISOString();
     const habitId = id ?? crypto.randomUUID();
-    const definition = { id: habitId, name, icon, period, type, category };
-    if (!existing) Object.assign(definition, { start: today(), goal, near });
-    const next = { habit: habitId, period, date: periodKey(definition, today()), updated, goal, near, schedule, days,
+    const definition = { id: habitId, name, icon, period, type, category,
+      previousDay: period === 'day' && form.has('previous-day') };
+    const todayDate = today();
+    const activeDate = checkInDate(definition, todayDate);
+    if (!existing) Object.assign(definition, { start: activeDate, goal, near });
+    const next = { habit: habitId, period, date: periodKey(definition, todayDate), updated, goal, near, schedule, days,
       deadline: loggingOnly ? settings.deadline ?? '' : deadline, grace: loggingOnly ? settings.grace ?? '' : grace,
       numberGoal: loggingOnly ? settings.numberGoal ?? null : numberGoal,
       numberAlmost: loggingOnly ? settings.numberAlmost ?? null : numberAlmost,
       comparison: loggingOnly ? settings.comparison ?? 'at-least' : comparison, frequency: true,
       enabled: form.has('enabled'), loggingOnly, treat: loggingOnly ? settings.treat : form.has('treat') };
-    save({ habits: [definition], settings: [next] });
+    const settingsRows = definition.previousDay ? [{ ...next, date: activeDate }, next] : [next];
+    save({ habits: [definition], settings: settingsRows });
     say(existing ? 'Habit updated.' : 'Habit added.');
   }, 'Save habit');
   if (dialogForm) {
@@ -190,7 +199,10 @@ export function habitDialog(state, showDialog, save, say, id) {
       goalInput.inputMode = allowsDecimal ? 'decimal' : 'numeric';
     };
     const scheduleInput = elements.namedItem('schedule');
-    const updateSchedule = () => setVisible('.schedule-days', scheduleInput.value === 'custom');
+    const updateSchedule = () => {
+      setVisible('.schedule-days', scheduleInput.value === 'custom');
+      setVisible('.previous-day', scheduleInput.value !== 'week');
+    };
     scheduleInput.addEventListener('change', updateSchedule);
     updateSchedule();
     typeInput.addEventListener('change', updateGoalInput);
