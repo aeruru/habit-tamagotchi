@@ -26,6 +26,8 @@ If sync pauses with HTTP 403, check the operation and Google reason shown in the
 
 App operations are stored locally and synced to Google's private app-data folder. Set **Category** to **Health**, **Work**, or **Family** in the habit editor. Sync puts check-ins in the corresponding **Health habits**, **Work habits**, or **Family habits** tab in the same spreadsheet, alongside shared **Habits**, **Habit settings**, and **Pet settings** tabs. Existing habits default to Health, and an existing **Habit records** tab is renamed **Health habits** on the next sync. Place your own charts and analysis on a separate tab. App retries reuse record and operation IDs. The client serializes sync in a browser where Web Locks are available. Simultaneous first-time spreadsheet creation from separate devices can race. A later sync selects a single tagged spreadsheet consistently.
 
+Link to Google cloud hub for project: https://console.cloud.google.com/auth/audience?project=habit-tamagotchi
+
 ## Defaults
 
 - Weeks start Monday. Bedtime defaults to one check-in by 11:00 p.m. per day, with 11:30 p.m. as the almost-goal time. Sleep defaults to one entry in hours per day. Saved times and durations retain their original units in History.
