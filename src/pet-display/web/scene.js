@@ -12,13 +12,14 @@ export const treats = [
   { name: 'Braised short rib', file: 'shortrib.png', bounds: [280, 376, 677, 527] },
 ];
 export const weatherNames = ['Thunderstorm', 'Heavy rain', 'Light rain', 'Overcast', 'Clearing skies', 'Sunny', 'Radiant skies'];
-// Source rectangles follow the same order as weatherNames.
-const weatherFrames = [
-  [13, 215, 317, 295], [347, 235, 281, 268], [647, 252, 285, 240],
-  [941, 272, 290, 196], [1242, 254, 288, 217], [1555, 241, 277, 242],
-  [1846, 236, 313, 267],
-];
-let weatherSprites;
+const overlayLevels = [6, 3, 2];
+const weatherOverlays = new Map();
+
+export function weatherOverlayFile(level, night) {
+  const available = overlayLevels.find(candidate => candidate <= level);
+  return available === undefined ? undefined : 'weather-level' + available + '-' + (night ? 'night' : 'day') + '.png';
+}
+
 const skies = ['#414966', '#626d86', '#8194a7', '#b5c9d1', '#aad9ec', '#91d8ec', '#8ddfee'];
 const roofs = ['#63534d', '#79594e', '#96654f', '#ac7153', '#ba7855', '#c77759', '#c45d53', '#b84b54'];
 const walls = ['#82705c', '#9a7a60', '#ac8869', '#be9371', '#cea17a', '#deb487', '#e9c498', '#f3d1a1'];
@@ -100,7 +101,6 @@ function treatSprite(index) {
 export function mountScene(canvas, readState, feeding, onEat, onFinish) {
   const ctx = canvas.getContext('2d');
   treatSprite(0);
-  weatherSprites ??= loadSprite('weather-sprites.png');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let reward;
   let meal;
@@ -130,7 +130,7 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
       ctx.stroke();
     }
   }
-  function landscape({ weather, night }, t) {
+  function landscape({ weather, night }) {
     const gradient = ctx.createLinearGradient(0, 0, 0, 440);
     gradient.addColorStop(0, night ? '#24324f' : skies[weather]);
     gradient.addColorStop(1, night ? '#728091' : '#f8e4b9');
@@ -139,21 +139,6 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
     if (night) {
       oval(588, 85, 38, 38, '#e5e2c3');
       for (let i = 0; i < 36; i++) oval((i * 131 + 27) % 720, 18 + (i * 59) % 172, 1.4, 1.4, '#e5e2c3');
-      if (weather === 6) {
-        const x = 125 + t * 0.2 % 390;
-        line([[x, 90], [x + 28, 70]], '#fff2cb', 3);
-      }
-    }
-    if (weatherSprites.naturalWidth) {
-      const [sx, sy, width, height] = weatherFrames[weather];
-      const scale = Math.min(152 / width, 126 / height);
-      const x = (night ? 414 : 546) + Math.sin(t / 3100) * 12;
-      const y = 94 + Math.sin(t / 2200) * 5;
-      ctx.save();
-      if (night) ctx.globalAlpha = 0.78;
-      ctx.drawImage(weatherSprites, sx, sy, width, height,
-        x - width * scale / 2, y - height * scale / 2, width * scale, height * scale);
-      ctx.restore();
     }
     oval(120, 284, 330, 101, night ? '#526666' : '#819d86');
     oval(616, 280, 370, 111, night ? '#4a6561' : '#a2b695');
@@ -300,13 +285,18 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
     } else {
       pose.frame = undefined;
     }
-    landscape(state, t);
+    landscape(state);
     hut(state.hut);
     for (const treat of groundTreats) {
       food(treat.x, treat.y, { ...treat, sprite: treatSprite(treat.index) }, treat.size);
     }
     drawPet(state, art, sprite, walkSprite, t, pose, eating, rewardAge);
-    if (state.weather < 3) {
+    const overlayFile = weatherOverlayFile(state.weather, state.night);
+    if (overlayFile) {
+      if (!weatherOverlays.has(overlayFile)) weatherOverlays.set(overlayFile, loadSprite(overlayFile));
+      const overlay = weatherOverlays.get(overlayFile);
+      if (overlay.naturalWidth) ctx.drawImage(overlay, 0, 0, canvas.width, canvas.height);
+    } else if (state.weather < 3) {
       for (let i = 0; i < (3 - state.weather) * 26; i++) {
         const x = (i * 137 + t * 0.16) % 740;
         const y = (i * 43 + t * 0.28) % 440;

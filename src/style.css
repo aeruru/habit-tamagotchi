@@ -198,3 +198,6 @@ dialog:has(.habit-editor-fields) .dialog-actions { margin-top: 12px; }
 @media (max-width: 760px) {
   .trend-row-charts { grid-template-columns: minmax(0, 1fr); }
 }
+
+.weather-previews { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin-top: 22px; }
+.weather-previews [aria-pressed="true"] { font-weight: 700; }

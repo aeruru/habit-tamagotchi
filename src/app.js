@@ -1,3 +1,4 @@
+import { weatherNames, weatherOverlayFile } from './pet-display/web/scene.js';
 import { checkInDate, defaultSettings, habitCategories, materialize, rowsFor, sceneState, shift } from './habit-engine/index.js';
 import { createHabitEditor, showDialog } from './habit-edit-reporting/editor.js';
 import { renderCheckIns } from './habit-edit-reporting/check-ins.js';
@@ -14,6 +15,8 @@ const editor = document.querySelector('#editor');
 const notice = document.querySelector('#notice');
 const prefix = 'habit-tamagotchi:';
 const petKey = prefix + 'pet';
+let weatherPreview;
+let nightPreview;
 let petChoice = localStorage.getItem(petKey) === 'hedgehog' ? 'hedgehog' : 'pig';
 let account = 'guest';
 let email = '';
@@ -232,6 +235,8 @@ const openDialog = (title, body, submit, button) => showDialog(editor, title, bo
 const pet = createPetPanel(main, () => ({
   ...scene,
   pet: petChoice,
+  weather: weatherPreview ?? scene.weather,
+  night: nightPreview ?? scene.night,
   treatScope: testMode ? 'test:' + today() : key('treats:' + today()),
   treats: checkInsAvailable() ? state.rewardDates : undefined,
   date: today(),
@@ -261,6 +266,19 @@ function home(previousCanvas) {
     checkIns.removeAttribute('aria-labelledby');
     checkIns.innerHTML = '<p class="panel empty">Connect Google to see and log your check-ins.</p>';
   }
+  const previews = [undefined, ...weatherNames.keys()].map(level =>
+    '<button type="button" class="link" data-action="weather-preview" data-level="' + (level ?? '') +
+    '" aria-pressed="' + (level === weatherPreview) + '">' +
+    (level === undefined ? 'Auto' : level + ' · ' + weatherNames[level]) + '</button>');
+  const lighting = [[undefined, 'Auto'], [false, 'Day'], [true, 'Night']].map(([night, label]) =>
+    '<button type="button" class="link" data-action="lighting-preview" data-mode="' + (night ?? '') +
+    '" aria-pressed="' + (night === nightPreview) + '">' + label + '</button>');
+  const overlay = weatherOverlayFile(weatherPreview ?? scene.weather, nightPreview ?? scene.night);
+  main.insertAdjacentHTML('beforeend', '<div class="weather-previews" role="group" aria-label="Weather preview">' +
+    '<strong>Weather preview</strong>' + previews.join('') +
+    (weatherPreview === undefined ? '' : '<small>' + (overlay ? 'Overlay level ' + overlay.match(/level(\d+)/)[1] : 'No overlay available') + '</small>') + '</div>' +
+    '<div class="weather-previews" role="group" aria-label="Day and night preview"><strong>Lighting preview</strong>' +
+    lighting.join('') + '</div>');
 }
 
 function connectPrompt(message) {
@@ -365,6 +383,20 @@ document.addEventListener('click', event => {
       case 'skip-history': skipPeriod(id, selectedHistoryDate()); break;
       case 'resume': removeRow(rowsFor(state, id, date).find(row => row.skip)); break;
       case 'remove': removeRow(record); break;
+      case 'weather-preview': {
+        const { level } = target.dataset;
+        weatherPreview = level === '' ? undefined : Number(level);
+        render();
+        main.querySelector('[data-action="weather-preview"][data-level="' + level + '"]')?.focus({ preventScroll: true });
+        break;
+      }
+      case 'lighting-preview': {
+        const { mode } = target.dataset;
+        nightPreview = mode === '' ? undefined : mode === 'true';
+        render();
+        main.querySelector('[data-action="lighting-preview"][data-mode="' + mode + '"]')?.focus({ preventScroll: true });
+        break;
+      }
       case 'preview': pet.play(0); break;
       case 'undo':
         if (undo) {
