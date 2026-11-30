@@ -229,13 +229,19 @@ function disconnect() {
 }
 
 const openDialog = (title, body, submit, button) => showDialog(editor, title, body, submit, button);
-const pet = createPetPanel(main, () => ({ ...scene, pet: petChoice }));
+const pet = createPetPanel(main, () => ({
+  ...scene,
+  pet: petChoice,
+  treatScope: testMode ? 'test:' + today() : key('treats:' + today()),
+  treats: checkInsAvailable() ? state.rewardDates : undefined,
+  date: today(),
+}));
 const { log, logDialog, removeRow, skipPeriod } = createHabitEditor({
   readState: () => state,
   save,
   say,
   showDialog: openDialog,
-  playReward: pet.playReward,
+  onReward: pet.playEarned,
 });
 
 function home(previousCanvas) {

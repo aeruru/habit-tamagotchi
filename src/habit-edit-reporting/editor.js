@@ -19,7 +19,7 @@ export function showDialog(editor, title, body, submit, button = 'Save check-in'
   return form;
 }
 
-export function createHabitEditor({ readState, save, say, showDialog, playReward }) {
+export function createHabitEditor({ readState, save, say, showDialog, onReward }) {
   function removeRow(row) {
     if (!row) return;
     save({ records: [{ id: row.id, deleted: true }] }, { records: [row] });
@@ -51,13 +51,13 @@ export function createHabitEditor({ readState, save, say, showDialog, playReward
     const row = { id: original?.id ?? crypto.randomUUID(), habit: id, date,
       ...values, valueType: type, valueUnit, note, skip: false, updated: new Date().toISOString() };
     const settings = settingsAt(state, id, periodKey(habit, date));
-    const rewardKey = id + ':' + periodKey(habit, date);
-    const next = [...currentRows.filter(existing => existing.id !== row.id), row];
+    const rewardKey = settings.treatPerCheckIn ? 'check-in:' + row.id : id + ':' + periodKey(habit, date);
     const reward = live && isScheduled(settings, date) && !original && settings.treat && !state.rewards.has(rewardKey) &&
-      (outcome(settings, currentRows, false) !== 'met' && outcome(settings, next, false) === 'met');
-    save({ records: [row], ...(reward && { reward: rewardKey }) }, { records: [original ?? { id: row.id, deleted: true }] });
-    if (reward) playReward();
-    say('Check-in saved.');
+      (settings.treatPerCheckIn ||
+        (outcome(settings, currentRows, false) !== 'met' && outcome(settings, [...currentRows, row], false) === 'met'));
+    save({ records: [row], ...(reward && { reward: rewardKey, rewardDate: today() }) }, { records: [original ?? { id: row.id, deleted: true }] });
+    if (reward) onReward?.(rewardKey);
+    say(reward ? 'Check-in saved. Treat earned!' : 'Check-in saved.');
   }
   function logDialog(id, date, original, live) {
     const habit = readState().habits[id];

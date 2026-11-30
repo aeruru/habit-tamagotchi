@@ -6,9 +6,69 @@ function moodText(scene) {
   return 'Exploring the grove';
 }
 
+export function scatterTreats(ids) {
+  let size = 42;
+  let slots;
+  do {
+    const spacing = size * 1.14;
+    slots = [];
+    for (let y = 330; y <= 428; y += spacing) {
+      for (let x = size / 2 + 6; x + size / 2 <= 714; x += spacing) {
+        if (y - size >= 373 || x + size / 2 <= 130 || x - size / 2 >= 361) slots.push([x, y]);
+      }
+    }
+    if (slots.length >= ids.length) break;
+    size *= 0.8;
+  } while (true);
+
+  const occupied = new Set();
+  return ids.map(id => {
+    let hash = 0;
+    for (const character of id) hash = (Math.imul(hash, 31) + character.codePointAt(0)) >>> 0;
+    let slot = hash % slots.length;
+    while (occupied.has(slot)) slot = (slot + 1) % slots.length;
+    occupied.add(slot);
+    const [x, y] = slots[slot];
+    const jitterX = ((hash >>> 8) % 7 - 3) * size / 50;
+    const jitterY = ((hash >>> 16) % 7 - 3) * size / 50;
+    return { id, index: hash % treats.length, x: x + jitterX, y: y + jitterY, size };
+  });
+}
+
 export function createPetPanel(main, readScene) {
   let rewardName;
   let rewardAnimation;
+  let treatScope;
+  let visibleTime = 0;
+  let rewardDates;
+  let groundTreats = [];
+
+  function readTreats(scene) {
+    if (scene.treatScope !== treatScope) {
+      treatScope = scene.treatScope;
+      visibleTime = 0;
+      rewardDates = undefined;
+      groundTreats = [];
+    }
+    if (scene.treats !== rewardDates) {
+      rewardDates = scene.treats;
+      const ids = [...(rewardDates ?? [])].filter(([, date]) => date === scene.date).map(([id]) => id);
+      groundTreats = scatterTreats(ids);
+    }
+    return groundTreats;
+  }
+
+  const feeding = {
+    ground(scene) {
+      return readTreats(scene);
+    },
+    choose(elapsed, available) {
+      visibleTime += elapsed;
+      if (visibleTime < 60_000) return;
+      visibleTime -= 60_000;
+      if (Math.random() < 0.5) return available[Math.floor(Math.random() * available.length)];
+    },
+  };
 
   function render(previousCanvas) {
     const scene = readScene();
@@ -17,7 +77,11 @@ export function createPetPanel(main, readScene) {
     if (previousCanvas) main.querySelector('canvas').replaceWith(previousCanvas);
     main.querySelector('canvas').setAttribute('aria-label',
       'An animated ' + (scene.pet === 'hedgehog' ? 'hedgehog' : 'piglet') + ' beside its hut in a meadow');
-    if (!previousCanvas) rewardAnimation = mountScene(main.querySelector('canvas'), readScene, () => {
+    if (!previousCanvas) rewardAnimation = mountScene(main.querySelector('canvas'), readScene, feeding, index => {
+      rewardName = 'Enjoying ' + treats[index].name.toLowerCase();
+      const status = main.querySelector('#pet-state');
+      if (status) status.textContent = rewardName;
+    }, () => {
       rewardName = '';
       const status = main.querySelector('#pet-state');
       if (status) status.textContent = moodText(readScene());
@@ -32,9 +96,10 @@ export function createPetPanel(main, readScene) {
     rewardAnimation(index);
   }
 
-  function playReward() {
-    play(crypto.getRandomValues(new Uint32Array(1))[0] % treats.length);
+  function playEarned(id) {
+    const treat = readTreats(readScene()).find(treat => treat.id === id);
+    if (treat) play(treat.index);
   }
 
-  return { render, play, playReward, reset() { rewardName = ''; } };
+  return { render, play, playEarned, reset() { rewardName = ''; } };
 }

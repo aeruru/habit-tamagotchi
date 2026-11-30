@@ -5,7 +5,7 @@ const upload = 'https://www.googleapis.com/upload/drive/v3';
 const sheets = 'https://sheets.googleapis.com/v4/spreadsheets';
 const tag = 'habitTamagotchiV1';
 const scopes = ['openid', 'https://www.googleapis.com/auth/userinfo.email', 'https://www.googleapis.com/auth/drive.file', 'https://www.googleapis.com/auth/drive.appdata'];
-export const sheetsExportVersion = '2';
+export const sheetsExportVersion = '3';
 const connectionKey = 'habit-tamagotchi:google-connection';
 
 export function cacheGoogleConnection(connection) {
@@ -147,11 +147,11 @@ export function googleSession(token) {
       ...Object.fromEntries(Object.entries(habitCategories).map(([category, label]) => [label + ' habits', categoryRecords[category]])),
       'Habit settings': [
         ['Habit ID', 'Effective date', 'Enabled', 'Goal', 'Almost goal', 'Logging only', 'Treat', 'Updated', 'Period', 'Goal time', 'Almost-goal time',
-          'Number target', 'Almost-goal number', 'Number comparison', 'Schedule', 'Scheduled days'],
+          'Number target', 'Almost-goal number', 'Number comparison', 'Schedule', 'Scheduled days', 'Treat per check-in'],
         ...state.settings.map(row => [
           row.habit, row.date, row.enabled, row.goal, row.near, row.loggingOnly, row.treat, row.updated, row.period,
           row.deadline, row.grace, row.numberGoal, row.numberAlmost, row.numberGoal != null ? row.comparison : '',
-          row.schedule ?? '', row.days?.map(day => weekdays[day]).join(', ') ?? '',
+          row.schedule ?? '', row.days?.map(day => weekdays[day]).join(', ') ?? '', Boolean(row.treatPerCheckIn),
         ]),
       ],
       'Habits': [

@@ -169,6 +169,7 @@ export function materialize(operations, today = dateKey()) {
   const records = new Map();
   const settings = new Map();
   const rewards = new Set();
+  const rewardDates = new Map();
   const assignments = { ...defaultAssignments };
   let start = today;
   for (const op of [...operations].sort((a, b) => a.updated.localeCompare(b.updated) || a.id.localeCompare(b.id))) {
@@ -201,9 +202,13 @@ export function materialize(operations, today = dateKey()) {
       settings.set(row.habit + ':' + period + ':' + row.date, { ...frequency, period });
     }
     Object.assign(assignments, op.assignments);
-    if (op.reward) rewards.add(op.reward);
+    if (op.reward && !rewards.has(op.reward)) {
+      rewards.add(op.reward);
+      const timestamp = new Date(op.updated);
+      rewardDates.set(op.reward, op.rewardDate ?? (Number.isFinite(+timestamp) ? dateKey(timestamp) : undefined));
+    }
   }
-  return { start, habits: definitions, records: [...records.values()], settings: [...settings.values()], assignments, rewards };
+  return { start, habits: definitions, records: [...records.values()], settings: [...settings.values()], assignments, rewards, rewardDates };
 }
 
 export function rowsFor(state, id, date) {

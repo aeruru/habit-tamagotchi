@@ -92,9 +92,11 @@ export function habitDialog(state, showDialog, save, say, id, categoryDefault = 
     '<div class="clock-goals"><div class="habit-editor-pair"><label>Goal time (by)<select name="deadline">' + clockTimeOptions(settings.deadline, 'No cutoff') + '</select></label>' +
     '<label>Almost-goal time (optional)<select name="grace">' + clockTimeOptions(settings.grace, 'No cutoff') + '</select></label></div>' +
     '<p>For afternoon and evening goals, times after midnight count toward the same night.</p></div>' +
-    '<div class="habit-editor-options"><label class="check"><input type="checkbox" name="enabled" ' + checked(settings.enabled) + '> Enabled</label>' +
-    '<label class="check treat-option"><input type="checkbox" name="treat" ' + checked(settings.treat) + '> Award treats</label></div>' +
-    '<p id="logging-help">Check-ins are saved without awarding progress or treats.</p>' +
+    '<label>Treats<select name="treat-mode">' +
+    '<option value="none" ' + selected(!settings.treat || settings.loggingOnly && !settings.treatPerCheckIn, true) + '>No treats</option>' +
+    '<option value="goal" ' + selected(settings.treat && !settings.loggingOnly && !settings.treatPerCheckIn, true) + '>When the goal is met</option>' +
+    '<option value="check-in" ' + selected(settings.treat && settings.treatPerCheckIn, true) + '>For every check-in</option></select></label>' +
+    '<label class="check"><input type="checkbox" name="enabled" ' + checked(settings.enabled) + '> Enabled</label>' +
     (existing ? '<p>Schedule changes regroup past check-ins. Saved values keep their original type.</p>' : '');
 
   const body = '<div class="habit-editor-fields"><div class="habit-editor-identity">' + iconField + nameField +
@@ -158,12 +160,15 @@ export function habitDialog(state, showDialog, save, say, id, categoryDefault = 
     const todayDate = today();
     const activeDate = checkInDate(definition, todayDate);
     if (!existing) Object.assign(definition, { start: activeDate, goal, near });
+    const treatMode = form.get('treat-mode');
     const next = { habit: habitId, period, date: periodKey(definition, todayDate), updated, goal, near, schedule, days,
       deadline: loggingOnly ? settings.deadline ?? '' : deadline, grace: loggingOnly ? settings.grace ?? '' : grace,
       numberGoal: loggingOnly ? settings.numberGoal ?? null : numberGoal,
       numberAlmost: loggingOnly ? settings.numberAlmost ?? null : numberAlmost,
       comparison: loggingOnly ? settings.comparison ?? 'at-least' : comparison, frequency: true,
-      enabled: form.has('enabled'), loggingOnly, treat: loggingOnly ? settings.treat : form.has('treat') };
+      enabled: form.has('enabled'), loggingOnly,
+      treat: treatMode === 'check-in' || (treatMode === 'goal' && !loggingOnly),
+      treatPerCheckIn: treatMode === 'check-in' };
     const settingsRows = definition.previousDay ? [{ ...next, date: activeDate }, next] : [next];
     save({ habits: [definition], settings: settingsRows });
     say(existing ? 'Habit updated.' : 'Habit added.');
@@ -174,6 +179,8 @@ export function habitDialog(state, showDialog, save, say, id, categoryDefault = 
     const typeInput = elements.namedItem('type');
     const modeInput = elements.namedItem('goal-mode');
     const valueOption = modeInput.querySelector('[value="value"]');
+    const treatInput = elements.namedItem('treat-mode');
+    const goalTreatOption = treatInput.querySelector('[value="goal"]');
     const setVisible = (selector, visible) => {
       const group = dialogForm.querySelector(selector);
       group.hidden = !visible;
@@ -191,8 +198,8 @@ export function habitDialog(state, showDialog, save, say, id, categoryDefault = 
       setVisible('.number-goal-help', typeInput.value === 'number' && modeInput.value === 'check-in');
       setVisible('.number-target', typeInput.value === 'number' && byValue);
       setVisible('.clock-goals', typeInput.value === 'clock' && byValue);
-      setVisible('#logging-help', logging);
-      setVisible('.treat-option', !logging);
+      goalTreatOption.disabled = logging;
+      if (logging && treatInput.value === 'goal') treatInput.value = 'none';
       const allowsDecimal = typeInput.value === 'number' && modeInput.value === 'check-in';
       goalInput.step = allowsDecimal ? 'any' : '1';
       goalInput.min = allowsDecimal ? '0' : '1';
