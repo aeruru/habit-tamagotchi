@@ -164,8 +164,32 @@ export function sceneState(state, now = new Date()) {
   };
 }
 
-export function materialize(operations, today = dateKey()) {
+export function copyHabitSettings(state, date = dateKey()) {
+  const definitions = [];
+  const settings = [];
+  const updated = new Date().toISOString();
+  for (const [id, habit] of Object.entries(state.habits)) {
+    const start = checkInDate(habit, date);
+    const period = periodKey(habit, start);
+    definitions.push({ ...habit, id, start });
+    settings.push({ ...settingsAt(state, id, period), habit: id, period: habit.period,
+      date: period, updated, frequency: true });
+  }
+  return { habits: definitions, settings };
+}
+
+export function materialize(operations, today = dateKey(), { reducedStarters = false } = {}) {
   const definitions = Object.fromEntries(Object.entries(habits).map(([id, habit]) => [id, { ...habit, category: 'health' }]));
+  if (reducedStarters) {
+    const used = new Set(operations.flatMap(op => [
+      ...(op.habits ?? []).map(row => row.id),
+      ...(op.records ?? []).map(row => row.habit),
+      ...(op.settings ?? []).map(row => row.habit),
+      ...Object.values(op.assignments ?? {}),
+    ]));
+    for (const id of ['hunger', 'walks']) if (!used.has(id)) delete definitions[id];
+    definitions.bedtime.name = 'On-time bedtime';
+  }
   const records = new Map();
   const settings = new Map();
   const rewards = new Set();

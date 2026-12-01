@@ -1,11 +1,33 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { checkInDate, effects, habits, materialize, measure, outcome, progression, sceneState, settingsAt, shift, validCheckInNumber } from './index.js';
+import { checkInDate, copyHabitSettings, effects, habits, materialize, measure, outcome, progression, sceneState, settingsAt, shift, validCheckInNumber } from './index.js';
 
 const monday = '2026-11-16';
 const row = (habit, date, value, id = habit + date) => ({ habit, date, value, id });
 const operation = (id, fields) => ({ id, updated: id, start: monday, ...fields });
 const state = records => materialize([operation('1', { records })], monday);
+
+test('new profiles start with three habits or copy source settings without history', () => {
+  const fresh = materialize([], monday, { reducedStarters: true });
+  assert.deepEqual(Object.keys(fresh.habits), ['bedtime', 'sleep', 'exercise']);
+  const source = materialize([operation('1', {
+    habits: [{ id: 'sleep', previousDay: true, category: 'family' }],
+    settings: [{ habit: 'sleep', date: monday, updated: '1', frequency: true,
+      numberGoal: 7.55, numberAlmost: 7, treat: true, treatPerCheckIn: true }],
+    records: [row('sleep', monday, 7.5)],
+    reward: 'sleep:' + monday,
+  })], monday);
+  const date = shift(monday, 1);
+  const copy = copyHabitSettings(source, date);
+  const result = materialize([{ ...operation('2', copy), start: date }], date, { reducedStarters: true });
+  assert.deepEqual(Object.keys(result.habits), Object.keys(source.habits));
+  assert.equal(result.habits.sleep.category, 'family');
+  assert.equal(result.habits.sleep.previousDay, true);
+  assert.equal(settingsAt(result, 'sleep', monday).numberGoal, 7.55);
+  assert.equal(settingsAt(result, 'sleep', monday).treatPerCheckIn, true);
+  assert.equal(result.records.length, 0);
+  assert.equal(result.rewards.size, 0);
+});
 
 test('previous-day habits keep yesterday open for logging until the next day', () => {
   const tuesday = shift(monday, 1);

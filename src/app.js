@@ -1,5 +1,5 @@
 import { weatherNames, weatherOverlayFile } from './pet-display/web/scene.js';
-import { checkInDate, defaultSettings, habitCategories, materialize, rowsFor, sceneState, shift } from './habit-engine/index.js';
+import { checkInDate, copyHabitSettings, defaultSettings, habitCategories, materialize, rowsFor, sceneState, shift } from './habit-engine/index.js';
 import { createHabitEditor, showDialog } from './habit-edit-reporting/editor.js';
 import { renderCheckIns } from './habit-edit-reporting/check-ins.js';
 import { esc, labelDate, today } from './habit-edit-reporting/format.js';
@@ -79,8 +79,11 @@ function operations() {
   return Object.keys(localStorage).filter(name => name.startsWith(stem))
     .map(name => JSON.parse(localStorage.getItem(name))).filter(Boolean);
 }
+function materializeProfile(ops, profile = activeProfile) {
+  return materialize(ops, today(), { reducedStarters: Boolean(profile && !profile.legacy) });
+}
 function reload() {
-  state = materialize(testMode ? testOperations : operations());
+  state = testMode ? materialize(testOperations) : materializeProfile(operations());
   scene = sceneState(checkInsAvailable() ? state : materialize([]));
 }
 function save(fields, inverse) {
@@ -175,7 +178,7 @@ async function synchronize({ readOnly = false } = {}) {
     if (session !== currentSession) return;
     const exportVersion = localStorage.getItem(key('sheets-export-version'));
     if (exportVersion !== sheetsExportVersion || missing.length || snapshot.some(op => !journal.has(op.id)) || localStorage.getItem(key('dirty'))) {
-      const exportState = materialize(snapshot);
+      const exportState = materializeProfile(snapshot, profile);
       exportState.settings = [
         ...Object.entries(exportState.habits).map(([id, habit]) => ({
           habit: id, period: habit.period, date: habit.start ?? '0000-01-01', ...defaultSettings(id, habit),
@@ -277,18 +280,21 @@ function createProfileDialog() {
   if (!session || loadingProfiles || syncing) return;
   openDialog('New habit profile',
     '<label>Profile name<input name="profile" required maxlength="80" pattern="[A-Za-z0-9\\-]+" placeholder="aerry-2611"></label>' +
-    '<p>Use letters, numbers, and hyphens. Your spreadsheet will be named habit-tamagotchi- followed by the profile name.</p>',
+    '<p>Use letters, numbers, and hyphens. Your spreadsheet will be named habit-tamagotchi- followed by the profile name.</p>' +
+    (activeProfile ? '<label class="check"><input type="checkbox" name="copy-habits"> Copy habit settings from ' +
+      esc(activeProfile.name) + '</label>' : ''),
     form => {
       const name = form.get('profile');
       if (!validProfileName(name)) throw new Error('Use 1–80 letters, numbers, or hyphens.');
       if (profiles.some(profile => profile.name.toLowerCase() === name.toLowerCase())) {
         throw new Error('A profile with that name already exists.');
       }
-      createProfile(name);
+      const copy = activeProfile && form.has('copy-habits') ? copyHabitSettings(materializeProfile(operations())) : undefined;
+      createProfile(name, copy);
     }, 'Create profile');
 }
 
-async function createProfile(name) {
+async function createProfile(name, copy) {
   if (!session || loadingProfiles || syncing) return;
   const currentSession = session;
   loadingProfiles = true;
@@ -299,6 +305,12 @@ async function createProfile(name) {
     if (session !== currentSession) return;
     profiles = [...profiles, profile];
     activateProfile(profile);
+    if (copy) {
+      const op = { ...copy, id: crypto.randomUUID(), updated: new Date().toISOString(), start: today() };
+      localStorage.setItem(key('op:' + op.id), JSON.stringify(op));
+      reload();
+      render();
+    }
     localStorage.setItem(key('dirty'), 'true');
   } catch (error) {
     if (session === currentSession) {
