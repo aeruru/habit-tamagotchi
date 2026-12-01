@@ -4,6 +4,9 @@ const drive = 'https://www.googleapis.com/drive/v3';
 const upload = 'https://www.googleapis.com/upload/drive/v3';
 const sheets = 'https://sheets.googleapis.com/v4/spreadsheets';
 const tag = 'habitTamagotchiV1';
+const profilePrefix = 'habit-tamagotchi-';
+export const validProfileName = name =>
+  typeof name === 'string' && name.length > 0 && name.length <= 80 && !/[^A-Za-z0-9-]/.test(name);
 const scopes = ['openid', 'https://www.googleapis.com/auth/userinfo.email', 'https://www.googleapis.com/auth/drive.file', 'https://www.googleapis.com/auth/drive.appdata'];
 export const sheetsExportVersion = '3';
 const connectionKey = 'habit-tamagotchi:google-connection';
@@ -87,32 +90,50 @@ export function googleSession(token) {
     }
     return response.status === 204 ? undefined : response.json();
   }
-  async function list(operation, query) {
+  async function list(operation, query, fields = 'id,name') {
     const files = [];
     let pageToken;
     do {
-      const params = new URLSearchParams({ ...query, fields: 'nextPageToken,files(id,name)', pageSize: '1000' });
+      const params = new URLSearchParams({ ...query, fields: 'nextPageToken,files(' + fields + ')', pageSize: '1000' });
       if (pageToken) params.set('pageToken', pageToken);
       const page = await api(operation, drive + '/files?' + params);
-      files.push(...page.files);
+      files.push(...(page.files ?? []));
       pageToken = page.nextPageToken;
     } while (pageToken);
     return files;
   }
-  async function spreadsheet() {
-    const files = await list('Find the habit spreadsheet', { q: "trashed = false and mimeType = 'application/vnd.google-apps.spreadsheet' and appProperties has { key='" + tag + "' and value='true' }" });
-    if (files.length) return files.sort((a, b) => a.id.localeCompare(b.id))[0].id;
-    const file = await api('Create the habit spreadsheet', drive + '/files', 'POST', {
-      name: 'Habit Tamagotchi', mimeType: 'application/vnd.google-apps.spreadsheet', appProperties: { [tag]: 'true' },
-    });
-    return file.id;
+  async function profiles() {
+    const files = await list('Find habit profiles', {
+      q: "trashed = false and mimeType = 'application/vnd.google-apps.spreadsheet' and " +
+        "(name contains '" + profilePrefix + "' or appProperties has { key='" + tag + "' and value='true' })",
+    }, 'id,name,appProperties');
+    files.sort((a, b) => a.id.localeCompare(b.id));
+    const original = files.find(file => file.appProperties?.[tag] === 'true');
+    const named = files.flatMap(file => {
+      const name = file.name.startsWith(profilePrefix) ? file.name.slice(profilePrefix.length) : '';
+      return file.appProperties?.[tag] !== 'true' && validProfileName(name) ? [{ id: file.id, name }] : [];
+    }).sort((a, b) => a.name.localeCompare(b.name));
+    return original ? [{ id: original.id, name: 'Original', legacy: true }, ...named] : named;
   }
-  async function journal() {
+  async function createProfile(name) {
+    if (!validProfileName(name)) throw new Error('Use 1–80 letters, numbers, or hyphens.');
+    if ((await profiles()).some(profile => profile.name.toLowerCase() === name.toLowerCase())) {
+      throw new Error('A profile with that name already exists.');
+    }
+    const file = await api('Create the habit spreadsheet', drive + '/files', 'POST', {
+      name: profilePrefix + name, mimeType: 'application/vnd.google-apps.spreadsheet',
+    });
+    return { id: file.id, name };
+  }
+  function journalTag(profile) {
+    return profile.legacy ? 'operation' : 'operation:' + profile.id;
+  }
+  async function journal(profile) {
     return new Map((await list('List private app data', {
-      spaces: 'appDataFolder', q: "appProperties has { key='" + tag + "' and value='operation' }",
+      spaces: 'appDataFolder', q: "appProperties has { key='" + tag + "' and value='" + journalTag(profile) + "' }",
     })).map(row => [row.name, row.id]));
   }
-  async function append(op, lookupId, rememberId) {
+  async function append(profile, op, lookupId, rememberId) {
     let id = lookupId(op.id);
     if (!id) {
       const generated = await api('Reserve an app data file ID', drive + '/files/generateIds?count=1&space=appDataFolder');
@@ -120,7 +141,7 @@ export function googleSession(token) {
       rememberId(op.id, id);
     }
     const boundary = 'habit_' + op.id;
-    const metadata = { id, name: op.id, parents: ['appDataFolder'], mimeType: 'application/json', appProperties: { [tag]: 'operation' } };
+    const metadata = { id, name: op.id, parents: ['appDataFolder'], mimeType: 'application/json', appProperties: { [tag]: journalTag(profile) } };
     const body = [JSON.stringify(metadata), JSON.stringify(op)].map(part =>
       '--' + boundary + '\r\nContent-Type: application/json; charset=UTF-8\r\n\r\n' + part + '\r\n'
     ).join('') + '--' + boundary + '--';
@@ -192,7 +213,7 @@ export function googleSession(token) {
   }
   return {
     profile: () => api('Read Google account profile', 'https://openidconnect.googleapis.com/v1/userinfo'),
-    spreadsheet, journal, append, publish,
+    profiles, createProfile, journal, append, publish,
     download: id => api('Download a habit change', drive + '/files/' + encodeURIComponent(id) + '?alt=media'),
   };
 }

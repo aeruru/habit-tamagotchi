@@ -7,7 +7,7 @@ import { historyPageSize, renderHistory } from './habit-edit-reporting/history.j
 import { renderTrends, sampleCheckInJournal, trendRanges } from './habit-edit-reporting/history-charts.js';
 import { habitDialog, renderSettings, submitSettings } from './habit-edit-reporting/settings.js';
 import { createPetPanel } from './pet-display/web/panel.js';
-import { cacheGoogleConnection, connectGoogle, googleSession, restoreGoogleConnection, sheetsExportVersion } from './integrations/google.js';
+import { cacheGoogleConnection, connectGoogle, googleSession, restoreGoogleConnection, sheetsExportVersion, validProfileName } from './integrations/google.js';
 
 const main = document.querySelector('#main');
 const footer = document.querySelector('#sync');
@@ -23,8 +23,9 @@ let email = '';
 let session;
 let googleConnection;
 let expirationTimer;
-let sheetId;
-let verifiedSheetId;
+let activeProfile;
+let profiles = [];
+let loadingProfiles = false;
 let syncStatus = '';
 let syncing = false;
 let syncTimer;
@@ -42,8 +43,12 @@ let testDate = today();
 let scene;
 let state;
 
-function key(suffix) { return prefix + account + ':' + suffix; }
-function checkInsAvailable() { return Boolean(session) || testMode; }
+function key(suffix) {
+  const scope = activeProfile && !activeProfile.legacy ? account + ':profile:' + activeProfile.id : account;
+  return prefix + scope + ':' + suffix;
+}
+function profilePreferenceKey() { return prefix + account + ':selected-profile'; }
+function checkInsAvailable() { return Boolean(session && activeProfile) || testMode; }
 function selectedHistoryDate() { return testMode ? testDate : historicalDate; }
 function googleClientId() {
   return document.querySelector('meta[name=google-client-id]').content || localStorage.getItem(prefix + 'client');
@@ -53,8 +58,10 @@ function setGoogleConnection(connection) {
   googleConnection = connection;
   account = connection ? 'google:' + connection.sub : 'guest';
   email = connection?.email ?? '';
-  sheetId = connection?.sheetId;
-  verifiedSheetId = undefined;
+  clearTimeout(syncTimer);
+  activeProfile = connection?.activeProfile;
+  profiles = [];
+  loadingProfiles = false;
   session = connection?.token ? googleSession(connection.token) : undefined;
   cacheGoogleConnection(connection);
   if (session) expirationTimer = setTimeout(expireGoogleConnection, Math.max(0, connection.expiresAt - Date.now()));
@@ -77,7 +84,8 @@ function reload() {
   scene = sceneState(checkInsAvailable() ? state : materialize([]));
 }
 function save(fields, inverse) {
-  if (fields.records && !checkInsAvailable()) throw new Error('Connect Google or load test data to save check-ins.');
+  if (!testMode && session && !activeProfile) throw new Error('Choose a habit profile first.');
+  if (fields.records && !checkInsAvailable()) throw new Error('Connect Google and choose a profile, or load test data.');
   const id = crypto.randomUUID();
   const op = { id, updated: new Date().toISOString(), start: state.start, ...fields };
   if (testMode) testOperations.push(op);
@@ -101,7 +109,7 @@ function say(message) {
 }
 function queueSync() {
   clearTimeout(syncTimer);
-  if (session) syncTimer = setTimeout(synchronize, 650);
+  if (session && activeProfile) syncTimer = setTimeout(synchronize, 650);
   renderStatus();
 }
 function renderStatus() {
@@ -113,26 +121,34 @@ function renderStatus() {
   }
   const pending = localStorage.getItem(key('dirty'));
   let message = '';
-  if (session) message = syncStatus || (pending ? 'Changes waiting to sync' : 'Synced to Google');
+  if (session) message = syncStatus || (activeProfile ? (pending ? 'Changes waiting to sync' : 'Synced to Google') : 'Choose a habit profile');
   else if (account !== 'guest') message = 'Google session expired · reconnect to sync this profile';
-  footer.innerHTML = (message ? '<span>' + esc(message) + '</span>' : '') +
-    (sheetId ? ' <a target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/' + encodeURIComponent(sheetId) + '/edit">Open spreadsheet</a>' : '') +
-    (session ? ' <button class="link" data-action="retry">Sync now</button>' :
+  const profileControls = session ? '<label class="profile-picker">Profile <select id="habit-profile"' +
+    (loadingProfiles ? ' disabled' : '') + '><option value="">Choose a profile</option>' +
+    profiles.map(profile => '<option value="' + esc(profile.id) + '"' + (activeProfile?.id === profile.id ? ' selected' : '') +
+      '>' + esc(profile.name) + '</option>').join('') + '</select></label>' +
+    '<button class="link" data-action="new-profile"' + (loadingProfiles ? ' disabled' : '') + '>New profile</button>' : '';
+  footer.innerHTML = profileControls + (message ? '<span>' + esc(message) + '</span>' : '') +
+    (activeProfile ? ' <a target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/' +
+      encodeURIComponent(activeProfile.id) + '/edit">Open spreadsheet</a>' : '') +
+    (session ? ' <button class="link" data-action="retry">' + (activeProfile ? 'Sync now' : 'Refresh profiles') + '</button>' :
       account !== 'guest' ? ' <button class="link" data-action="google">Reconnect Google</button>' : '') + testToggle;
 }
 async function synchronize({ readOnly = false } = {}) {
-  if (!session || syncing) return;
+  if (!session || !activeProfile || syncing || loadingProfiles) return;
   if (googleConnection.expiresAt <= Date.now()) {
     expireGoogleConnection();
     return;
   }
   syncing = true;
   const currentSession = session;
+  const profile = activeProfile;
   const operationKey = key('op:');
   syncStatus = 'Syncing…';
   renderStatus();
   async function run() {
-    const journal = await currentSession.journal();
+    const journal = await currentSession.journal(profile);
+    if (session !== currentSession) return;
     const known = new Map(operations().map(op => [op.id, op]));
     const missing = [...journal].filter(([id]) => !known.has(id));
     for (let i = 0; i < missing.length; i += 8) {
@@ -152,14 +168,11 @@ async function synchronize({ readOnly = false } = {}) {
     }
     const snapshot = operations();
     for (const op of snapshot) {
-      if (!journal.has(op.id)) await currentSession.append(op,
+      if (!journal.has(op.id)) await currentSession.append(profile, op,
         id => localStorage.getItem(key('drive:' + id)),
         (id, file) => localStorage.setItem(key('drive:' + id), file));
     }
-    verifiedSheetId ||= await currentSession.spreadsheet();
-    sheetId = verifiedSheetId;
-    googleConnection.sheetId = sheetId;
-    cacheGoogleConnection(googleConnection);
+    if (session !== currentSession) return;
     const exportVersion = localStorage.getItem(key('sheets-export-version'));
     if (exportVersion !== sheetsExportVersion || missing.length || snapshot.some(op => !journal.has(op.id)) || localStorage.getItem(key('dirty'))) {
       const exportState = materialize(snapshot);
@@ -169,7 +182,8 @@ async function synchronize({ readOnly = false } = {}) {
         })),
         ...exportState.settings,
       ];
-      await currentSession.publish(sheetId, exportState);
+      await currentSession.publish(profile.id, exportState);
+      if (session !== currentSession) return;
       localStorage.setItem(key('sheets-export-version'), sheetsExportVersion);
     }
     if (operations().length === snapshot.length) localStorage.removeItem(key('dirty'));
@@ -194,7 +208,7 @@ async function synchronize({ readOnly = false } = {}) {
   }
 }
 function signIn() {
-  if (syncing) return;
+  if (syncing || loadingProfiles) return;
   const clientId = googleClientId();
   if (!clientId) {
     openDialog('Connect Google', '<p>Enter the Web OAuth client ID for this installation. Local and Google profiles have separate histories.</p>' +
@@ -209,20 +223,114 @@ function signIn() {
     const profile = await connected.profile();
     if (syncing) return;
     if (!profile.sub) throw new Error('Google did not return an account ID.');
-    const previousSheet = googleConnection?.sub === profile.sub ? sheetId : undefined;
-    setGoogleConnection({ ...authorization, clientId, sub: profile.sub, email: profile.email ?? 'Google account', sheetId: previousSheet });
+    setGoogleConnection({ ...authorization, clientId, sub: profile.sub, email: profile.email ?? 'Google account' });
     testMode = false;
-    syncStatus = '';
     undo = undefined;
-    notice.replaceChildren();
     reload();
-    localStorage.setItem(key('dirty'), 'true');
     render();
-    await synchronize();
+    await discoverProfiles();
   }).catch(error => say(error.message));
 }
+function activateProfile(profile) {
+  clearTimeout(syncTimer);
+  activeProfile = profile;
+  googleConnection.activeProfile = profile;
+  cacheGoogleConnection(googleConnection);
+  if (profile) localStorage.setItem(profilePreferenceKey(), profile.id);
+  undo = undefined;
+  visibleHistoryCount = historyPageSize;
+  notice.replaceChildren();
+  syncStatus = '';
+  reload();
+  render();
+}
+
+async function discoverProfiles() {
+  if (!session || syncing || loadingProfiles) return;
+  const currentSession = session;
+  loadingProfiles = true;
+  syncStatus = 'Finding profiles…';
+  renderStatus();
+  try {
+    const found = await currentSession.profiles();
+    if (session !== currentSession) return;
+    profiles = found;
+    const preferred = localStorage.getItem(profilePreferenceKey());
+    activateProfile(found.find(profile => profile.id === preferred) ?? found[0]);
+  } catch (error) {
+    if (session === currentSession) {
+      if (error.status === 401) expireGoogleConnection();
+      else syncStatus = error.message;
+    }
+    return;
+  } finally {
+    if (session === currentSession) {
+      loadingProfiles = false;
+      renderStatus();
+    }
+  }
+  if (!activeProfile && !editor.open) createProfileDialog();
+  else if (activeProfile) await synchronize({ readOnly: !localStorage.getItem(key('dirty')) });
+}
+
+function createProfileDialog() {
+  if (!session || loadingProfiles || syncing) return;
+  openDialog('New habit profile',
+    '<label>Profile name<input name="profile" required maxlength="80" pattern="[A-Za-z0-9\\-]+" placeholder="aerry-2611"></label>' +
+    '<p>Use letters, numbers, and hyphens. Your spreadsheet will be named habit-tamagotchi- followed by the profile name.</p>',
+    form => {
+      const name = form.get('profile');
+      if (!validProfileName(name)) throw new Error('Use 1–80 letters, numbers, or hyphens.');
+      if (profiles.some(profile => profile.name.toLowerCase() === name.toLowerCase())) {
+        throw new Error('A profile with that name already exists.');
+      }
+      createProfile(name);
+    }, 'Create profile');
+}
+
+async function createProfile(name) {
+  if (!session || loadingProfiles || syncing) return;
+  const currentSession = session;
+  loadingProfiles = true;
+  syncStatus = 'Creating profile…';
+  renderStatus();
+  try {
+    const profile = await currentSession.createProfile(name);
+    if (session !== currentSession) return;
+    profiles = [...profiles, profile];
+    activateProfile(profile);
+    localStorage.setItem(key('dirty'), 'true');
+  } catch (error) {
+    if (session === currentSession) {
+      if (error.status === 401) expireGoogleConnection();
+      else {
+        syncStatus = '';
+        say(error.message);
+      }
+    }
+    return;
+  } finally {
+    if (session === currentSession) {
+      loadingProfiles = false;
+      renderStatus();
+    }
+  }
+  await synchronize();
+}
+
+async function switchProfile(id) {
+  const profile = profiles.find(candidate => candidate.id === id);
+  if (!session || !profile || loadingProfiles || syncing || profile.id === activeProfile?.id) {
+    renderStatus();
+    return;
+  }
+  activateProfile(profile);
+  document.getElementById('habit-profile')?.focus({ preventScroll: true });
+  await synchronize({ readOnly: !localStorage.getItem(key('dirty')) });
+}
+
 function disconnect() {
-  if (syncing) return say('Google sync is in progress.');
+  if (syncing || loadingProfiles) return say('Google sync is in progress.');
   setGoogleConnection();
   syncStatus = '';
   undo = undefined;
@@ -353,7 +461,8 @@ document.addEventListener('click', event => {
       case 'add-habit': habitDialog(state, openDialog, save, say, undefined, settingsHabitCategory); break;
       case 'edit-habit': habitDialog(state, openDialog, save, say, id); break;
       case 'settings': location.hash = 'settings'; break;
-      case 'retry': synchronize(); break;
+      case 'retry': if (activeProfile) synchronize(); else discoverProfiles(); break;
+      case 'new-profile': createProfileDialog(); break;
       case 'cancel': editor.close(); break;
       case 'settings-habit-category': selectSettingsHabitCategory(target.dataset.category); break;
       case 'check-in-category': selectCheckInCategory(target.dataset.category); break;
@@ -408,6 +517,9 @@ document.addEventListener('click', event => {
   } catch (error) {
     say(error.message);
   }
+});
+footer.addEventListener('change', event => {
+  if (event.target.id === 'habit-profile') switchProfile(event.target.value);
 });
 main.addEventListener('change', event => {
   const { id, value, validity } = event.target;
@@ -483,4 +595,4 @@ setInterval(() => {
 setGoogleConnection(restoreGoogleConnection(googleClientId()));
 reload();
 render();
-refreshCheckIns();
+if (session) discoverProfiles();

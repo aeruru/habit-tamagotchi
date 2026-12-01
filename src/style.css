@@ -88,6 +88,8 @@ label + label, fieldset p { margin-top: 8px; }
 input:not([type=checkbox]), select, textarea { width: 100%; min-width: 0; border-radius: 8px; border: 1px solid #aebcaa; background: #fff; color: var(--ink); padding: 7px 9px; }
 input[type=checkbox] { accent-color: var(--green); width: 17px; height: 17px; }
 footer { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 15px; color: var(--muted); font-size: .9rem; padding: 0 0 32px; }
+.profile-picker { display: inline-flex; align-items: center; gap: 8px; min-width: 0; }
+.profile-picker select { width: auto; min-width: 0; max-width: min(220px, 65vw); }
 dialog { width: min(440px, calc(100% - 24px)); border: 1px solid var(--line); border-radius: 18px; background: var(--white); color: var(--ink); padding: 22px; }
 dialog::backdrop { background: #20332aa0; }
 dialog h2, dialog p, dialog label { margin-bottom: 12px; }

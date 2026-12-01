@@ -3,6 +3,37 @@ import test from 'node:test';
 import { materialize } from '../habit-engine/index.js';
 import { googleSession } from './google.js';
 
+test('profile discovery and journal queries keep the original and named profiles separate', async t => {
+  const calls = [];
+  t.mock.method(globalThis, 'fetch', async (url, options) => {
+    const request = new URL(url);
+    calls.push({ request, options });
+    if (options.method === 'POST') return Response.json({ id: 'fresh' });
+    if (request.searchParams.get('spaces') === 'appDataFolder') {
+      return Response.json({ files: [{ id: 'entry-file', name: 'entry' }] });
+    }
+    return Response.json({ files: [
+      { id: 'legacy', name: 'Habit Tamagotchi', appProperties: { habitTamagotchiV1: 'true' } },
+      { id: 'named', name: 'habit-tamagotchi-aerry-2611' },
+      { id: 'ignored', name: 'habit-tamagotchi-invalid name' },
+    ] });
+  });
+  const google = googleSession('mock-token');
+  const [original, named] = await google.profiles();
+  assert.deepEqual(original, { id: 'legacy', name: 'Original', legacy: true });
+  assert.deepEqual(named, { id: 'named', name: 'aerry-2611' });
+  await google.journal(original);
+  await google.journal(named);
+  assert.match(calls[1].request.searchParams.get('q'), /value='operation'/);
+  assert.match(calls[2].request.searchParams.get('q'), /value='operation:named'/);
+  await google.append(named, { id: 'entry' }, () => 'entry-file', () => {});
+  assert.match(calls[3].options.body, /"habitTamagotchiV1":"operation:named"/);
+  await assert.rejects(google.createProfile('bad_name'), /letters/);
+  await assert.rejects(google.createProfile('AERRY-2611'), /already exists/);
+  assert.deepEqual(await google.createProfile('new-2'), { id: 'fresh', name: 'new-2' });
+  assert.match(calls.at(-1).options.body, /"name":"habit-tamagotchi-new-2"/);
+});
+
 test('Sheets reuses the original Health tab and routes Work and Family check-ins', async t => {
   const date = '2026-11-27';
   const legacySpreadsheet = {
