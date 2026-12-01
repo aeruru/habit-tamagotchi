@@ -138,6 +138,7 @@ dialog:has(.habit-editor-fields) .dialog-actions { margin-top: 12px; }
 .trend-row h2 { margin-bottom: 14px; }
 .trend-pet-level { margin-bottom: 14px; }
 .habit-checkmark { color: var(--green); font-weight: 700; }
+.habit-checkmark.almost { color: #886500; }
 .trend-row h3 { margin-bottom: 8px; }
 .test-data-toggle { margin-inline-start: auto; }
 .test-data-status { margin: -14px 0 14px; color: var(--green); font-size: .9rem; font-weight: 650; }

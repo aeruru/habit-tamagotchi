@@ -1,8 +1,22 @@
-import { checkInDate, effects, goalRubric, habitCategories, isScheduled, measure, periodKey, progression, qualifyingCount, rowsFor, settingsAt } from '../habit-engine/index.js';
+import { checkInDate, clockOrder, effects, goalRubric, habitCategories, isScheduled, measure, outcome, periodKey, progression, qualifyingCount, rowsFor, settingsAt } from '../habit-engine/index.js';
 import { esc, today } from './format.js';
 
 function dailyProgress(count, target) {
   return count >= target ? '<span class="habit-checkmark" role="img" aria-label="Complete">✓</span>' : count + '/' + target;
+}
+
+function dailyValueGoal(criterion, settings, rows) {
+  const compare = criterion.type === 'clock' ? value => clockOrder(value, criterion.anchor) : value => value;
+  const direction = criterion.comparison === 'at-most' ? 1 : -1;
+  const best = rows.filter(row => !row.skip && row.valueType === criterion.type)
+    .sort((a, b) => direction * (compare(a.value) - compare(b.value)))[0];
+  if (!best) return esc((direction === 1 ? '≤ ' : '≥ ') + criterion.value);
+  const delta = compare(best.value) - compare(criterion.value);
+  const relation = delta < 0 ? '<' : delta > 0 ? '>' : '=';
+  const result = outcome(settings, rows, true);
+  const mark = result === 'met' ? '<span class="habit-checkmark" role="img" aria-label="Goal met">✓</span> ' :
+    result === 'almost' ? '<span class="habit-checkmark almost" role="img" aria-label="Almost goal">✓</span> ' : '';
+  return mark + esc(best.value + ' ' + relation + ' ' + criterion.value);
 }
 
 export function categoryTabs(category, prefix, action) {
@@ -44,7 +58,7 @@ export function renderCheckIns(container, state, category = 'health') {
       status = esc(detail);
     } else {
       status = (date === currentDate ? 'Check-in: ' : 'Check-in (yesterday): ') + dailyProgress(logged, goal.target);
-      if (criterion) goalLine = '<p>Goal: ' + dailyProgress(qualifying, goal.target) + '</p>';
+      if (criterion) goalLine = '<p>Goal: ' + dailyValueGoal(criterion, settings, rows) + '</p>';
     }
     const { streak } = progression(state, id, effects.weather);
     const streakUnit = habit.period === 'week' ? 'week' : 'day';
