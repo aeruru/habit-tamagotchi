@@ -44,6 +44,7 @@ export function createPetPanel(main, readScene) {
   let visibleTime = 0;
   let rewardDates;
   let groundTreats = [];
+  const earnedQueue = [];
 
   function readTreats(scene) {
     if (scene.treatScope !== treatScope) {
@@ -51,6 +52,7 @@ export function createPetPanel(main, readScene) {
       visibleTime = 0;
       rewardDates = undefined;
       groundTreats = [];
+      earnedQueue.length = 0;
     }
     if (scene.treats !== rewardDates) {
       rewardDates = scene.treats;
@@ -62,7 +64,13 @@ export function createPetPanel(main, readScene) {
 
   const feeding = {
     ground(scene) {
-      return readTreats(scene);
+      return readTreats(scene).filter(treat => !earnedQueue.some(earned => earned.id === treat.id));
+    },
+    nextEarned() {
+      return earnedQueue[0];
+    },
+    finishEarned(treat) {
+      if (earnedQueue[0] === treat) earnedQueue.shift();
     },
     choose(elapsed, available) {
       visibleTime += elapsed;
@@ -79,28 +87,27 @@ export function createPetPanel(main, readScene) {
     if (previousCanvas) main.querySelector('canvas').replaceWith(previousCanvas);
     main.querySelector('canvas').setAttribute('aria-label',
       'An animated ' + (scene.pet === 'hedgehog' ? 'hedgehog' : 'piglet') + ' beside its hut in a meadow');
-    if (!previousCanvas) rewardAnimation = mountScene(main.querySelector('canvas'), readScene, feeding, index => {
-      rewardName = 'Enjoying ' + treats[index].name.toLowerCase();
-      const status = main.querySelector('#pet-state');
-      if (status) status.textContent = rewardName;
-    }, () => {
+    if (!previousCanvas) rewardAnimation = mountScene(main.querySelector('canvas'), readScene, feeding, announceTreat, () => {
       rewardName = '';
       const status = main.querySelector('#pet-state');
       if (status) status.textContent = moodText(readScene());
     });
   }
 
-  function play(index) {
+  function announceTreat(index) {
     const status = main.querySelector('#pet-state');
     if (!status) return;
     rewardName = 'Enjoying ' + treats[index].name.toLowerCase();
     status.textContent = rewardName;
-    rewardAnimation(index);
+  }
+
+  function play(index) {
+    rewardAnimation?.(index);
   }
 
   function playEarned(id) {
     const treat = readTreats(readScene()).find(treat => treat.id === id);
-    if (treat) play(treat.index);
+    if (treat) earnedQueue.push(treat);
   }
 
   return { render, play, playEarned, reset() { rewardName = ''; } };

@@ -12,11 +12,12 @@ export const treats = [
   { name: 'Braised short rib', file: 'shortrib.png', bounds: [280, 376, 677, 527] },
 ];
 export const weatherNames = ['Thunderstorm', 'Heavy rain', 'Light rain', 'Overcast', 'Clearing skies', 'Sunny', 'Radiant skies'];
-const overlayLevels = [6, 3, 2];
+const overlayLevels = [6, 3, 2, 0];
 const weatherOverlays = new Map();
 
 export function weatherOverlayFile(level, night) {
   const available = overlayLevels.find(candidate => candidate <= level);
+  if (available === 0) return 'weather-level0-day.png';
   return available === undefined ? undefined : 'weather-level' + available + '-' + (night ? 'night' : 'day') + '.png';
 }
 
@@ -94,8 +95,13 @@ function loadSprite(file) {
 }
 
 function treatSprite(index) {
-  if (!treatSprites.has(index)) treatSprites.set(index, loadSprite(treats[index].file));
+  if (!treatSprites.has(index)) treatSprites.set(index, loadSprite('treats/' + treats[index].file));
   return treatSprites.get(index);
+}
+
+function weatherSprite(file) {
+  if (!weatherOverlays.has(file)) weatherOverlays.set(file, loadSprite('weather/' + file));
+  return weatherOverlays.get(file);
 }
 
 export function mountScene(canvas, readState, feeding, onEat, onFinish) {
@@ -214,6 +220,13 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
     ctx.drawImage(sprite, sx, sy, width, height, x - width * scale / 2, y - height * scale,
       width * scale, height * scale);
   }
+  function stormFrame(sprite, frame, x, y, width, height) {
+    if (!sprite.naturalWidth) return;
+    const frameWidth = Math.floor(sprite.naturalWidth / 2);
+    const frameHeight = Math.floor(sprite.naturalHeight / 2);
+    ctx.drawImage(sprite, frame % 2 * frameWidth, Math.floor(frame / 2) * frameHeight,
+      frameWidth, frameHeight, x, y, width, height);
+  }
   function draw(time) {
     if (!canvas.isConnected) {
       observer.disconnect();
@@ -223,16 +236,33 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
     const state = readState();
     const art = pets[state.pet] ?? pets.pig;
     for (const file of [art.file, art.walkFile]) {
-      if (!petSprites.has(file)) petSprites.set(file, loadSprite(file));
+      if (!petSprites.has(file)) petSprites.set(file, loadSprite('pet/' + file));
     }
     const sprite = petSprites.get(art.file);
     const walkSprite = petSprites.get(art.walkFile);
-    if (reward?.sprite.complete) reward.start ??= time;
-    if (reward?.start !== undefined && time - reward.start > 3200) {
+    // Refresh the queue for this profile and date before choosing an animation.
+    let groundTreats = feeding.ground(state);
+    if (reward?.earned && reward.earned !== feeding.nextEarned()) {
       reward = undefined;
       onFinish();
     }
-    const groundTreats = feeding.ground(state);
+    if (reward?.start !== undefined && time - reward.start > 3200) {
+      if (reward.earned) {
+        feeding.finishEarned(reward.earned);
+        groundTreats = feeding.ground(state);
+      }
+      reward = undefined;
+      onFinish();
+    }
+    const earned = feeding.nextEarned();
+    if (earned && !reward?.earned) {
+      meal = undefined;
+      reward = { index: earned.index, sprite: treatSprite(earned.index), earned };
+    }
+    if (reward?.sprite.complete && reward.start === undefined) {
+      reward.start = time;
+      onEat(reward.index);
+    }
     const elapsed = !document.hidden && inView && previousFrame !== undefined ? Math.min(time - previousFrame, 100) : 0;
     previousFrame = time;
     if (meal && (meal.scope !== state.treatScope || !groundTreats.some(treat => treat.id === meal.treat.id))) {
@@ -293,20 +323,29 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
     drawPet(state, art, sprite, walkSprite, t, pose, eating, rewardAge);
     const overlayFile = weatherOverlayFile(state.weather, state.night);
     if (overlayFile) {
-      if (!weatherOverlays.has(overlayFile)) weatherOverlays.set(overlayFile, loadSprite(overlayFile));
-      const overlay = weatherOverlays.get(overlayFile);
+      const overlay = weatherSprite(overlayFile);
       if (overlay.naturalWidth) ctx.drawImage(overlay, 0, 0, canvas.width, canvas.height);
-    } else if (state.weather < 3) {
-      for (let i = 0; i < (3 - state.weather) * 26; i++) {
-        const x = (i * 137 + t * 0.16) % 740;
-        const y = (i * 43 + t * 0.28) % 440;
-        line([[x, y], [x - 5, y + 14]], '#d9ebf292', 1.4);
+    }
+    if (overlayFile === 'weather-level0-day.png') {
+      const rain = weatherSprite('weather-level0-rain-animation.png');
+      ctx.save();
+      ctx.globalAlpha = state.weather === 0 ? 0.8 : 0.55;
+      stormFrame(rain, Math.floor(t / 140) % 4, 0, 0, canvas.width, canvas.height);
+      ctx.restore();
+      const strikeAge = t % 7500 - 2100;
+      if (state.weather === 0 && !reduced.matches && strikeAge >= 0 && strikeAge < 640) {
+        const thunder = weatherSprite('weather-level0-thunder-animation.png');
+        ctx.save();
+        ctx.globalAlpha = 0.65 * Math.sin(Math.PI * strikeAge / 640);
+        stormFrame(thunder, Math.floor(strikeAge / 160), 155, 0, 410, 230);
+        ctx.restore();
       }
     }
     requestAnimationFrame(draw);
   }
   requestAnimationFrame(draw);
   return index => {
+    if (feeding.nextEarned()) return;
     meal = undefined;
     reward = { index, sprite: treatSprite(index) };
   };

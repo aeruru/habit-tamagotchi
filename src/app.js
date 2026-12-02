@@ -48,7 +48,7 @@ function key(suffix) {
   return prefix + scope + ':' + suffix;
 }
 function profilePreferenceKey() { return prefix + account + ':selected-profile'; }
-function checkInsAvailable() { return Boolean(session && activeProfile) || testMode; }
+function checkInsAvailable() { return Boolean(session && activeProfile); }
 function selectedHistoryDate() { return testMode ? testDate : historicalDate; }
 function googleClientId() {
   return document.querySelector('meta[name=google-client-id]').content || localStorage.getItem(prefix + 'client');
@@ -69,6 +69,7 @@ function setGoogleConnection(connection) {
 function expireGoogleConnection() {
   if (!session) return;
   const { token, ...profile } = googleConnection;
+  testMode = false;
   setGoogleConnection(profile);
   if (!testMode && editor.open) editor.close();
   reload();
@@ -87,8 +88,7 @@ function reload() {
   scene = sceneState(checkInsAvailable() ? state : materialize([]));
 }
 function save(fields, inverse) {
-  if (!testMode && session && !activeProfile) throw new Error('Choose a habit profile first.');
-  if (fields.records && !checkInsAvailable()) throw new Error('Connect Google and choose a profile, or load test data.');
+  if (!checkInsAvailable()) throw new Error('Connect Google and choose a habit profile first.');
   const id = crypto.randomUUID();
   const op = { id, updated: new Date().toISOString(), start: state.start, ...fields };
   if (testMode) testOperations.push(op);
@@ -116,8 +116,8 @@ function queueSync() {
   renderStatus();
 }
 function renderStatus() {
-  const testToggle = '<button type="button" class="link muted test-data-toggle" data-action="toggle-test-data">' +
-    (testMode ? 'Exit test data' : 'Load test data') + '</button>';
+  const testToggle = checkInsAvailable() ? '<button type="button" class="link muted test-data-toggle" data-action="toggle-test-data">' +
+    (testMode ? 'Exit test data' : 'Load test data') + '</button>' : '';
   if (testMode) {
     footer.innerHTML = '<span>Test data · changes stay in this preview</span>' + testToggle;
     return;
@@ -132,7 +132,7 @@ function renderStatus() {
       '>' + esc(profile.name) + '</option>').join('') + '</select></label>' +
     '<button class="link" data-action="new-profile"' + (loadingProfiles ? ' disabled' : '') + '>New profile</button>' : '';
   footer.innerHTML = profileControls + (message ? '<span>' + esc(message) + '</span>' : '') +
-    (activeProfile ? ' <a target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/' +
+    (checkInsAvailable() ? ' <a target="_blank" rel="noopener" href="https://docs.google.com/spreadsheets/d/' +
       encodeURIComponent(activeProfile.id) + '/edit">Open spreadsheet</a>' : '') +
     (session ? ' <button class="link" data-action="retry">' + (activeProfile ? 'Sync now' : 'Refresh profiles') + '</button>' :
       account !== 'guest' ? ' <button class="link" data-action="google">Reconnect Google</button>' : '') + testToggle;
@@ -344,6 +344,7 @@ async function switchProfile(id) {
 function disconnect() {
   if (syncing || loadingProfiles) return say('Google sync is in progress.');
   setGoogleConnection();
+  testMode = false;
   syncStatus = '';
   undo = undefined;
   notice.replaceChildren();
@@ -380,12 +381,7 @@ function home(previousCanvas) {
     google.textContent = 'Reconnect Google';
   }
   pet.render(previousCanvas);
-  if (checkInsAvailable()) renderCheckIns(main.querySelector('#cards'), state, checkInCategory);
-  else {
-    const checkIns = main.querySelector('.checkins');
-    checkIns.removeAttribute('aria-labelledby');
-    checkIns.innerHTML = '<p class="panel empty">Connect Google to see and log your check-ins.</p>';
-  }
+  renderCheckIns(main.querySelector('#cards'), state, checkInCategory);
   const previews = [undefined, ...weatherNames.keys()].map(level =>
     '<button type="button" class="link" data-action="weather-preview" data-level="' + (level ?? '') +
     '" aria-pressed="' + (level === weatherPreview) + '">' +
@@ -402,6 +398,7 @@ function home(previousCanvas) {
 }
 
 function connectPrompt(message) {
+  if (session) return '<section class="panel padded"><p>Choose or create a habit profile to get started.</p></section>';
   return '<section class="panel padded"><p>' + message + '</p><button type="button" class="soft" data-action="google">' +
     (googleConnection ? 'Reconnect Google' : 'Connect Google') + '</button></section>';
 }
@@ -429,10 +426,10 @@ function render() {
     if (a.hash === page) a.setAttribute('aria-current', 'page');
     else a.removeAttribute('aria-current');
   });
-  if (!checkInsAvailable() && (page === '#history' || page === '#trends')) {
-    const title = page === '#history' ? 'History' : 'Trends';
+  if (!checkInsAvailable()) {
+    const title = { '#home': 'Today', '#history': 'History', '#trends': 'Trends', '#settings': 'Settings' }[page];
     main.innerHTML = '<header class="intro"><h1>' + title + '<span>.</span></h1></header>' +
-      connectPrompt('Connect Google to see your ' + title.toLowerCase() + '.');
+      connectPrompt('Connect Google to use Habit Tamagotchi.');
   } else if (page === '#history') renderHistory(main, state, visibleHistoryCount, historyCategory);
   else if (page === '#trends') {
     renderTrends(main, state, trendWeeks, selectedHistoryDate(), trendCategory);
@@ -491,6 +488,7 @@ document.addEventListener('click', event => {
         break;
       }
       case 'toggle-test-data':
+        if (!checkInsAvailable()) break;
         testMode = !testMode;
         if (testMode && !testOperations) testOperations = [sampleCheckInJournal(materialize([]))];
         visibleHistoryCount = historyPageSize;
