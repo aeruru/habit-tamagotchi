@@ -32,12 +32,14 @@ test('daily heatmaps use goal outcomes and value charts retain individual check-
   assert.equal((bedtime.match(/<circle /g) ?? []).length, 5);
 });
 
-test('weekly habits show one tile per week with the full week’s outcome and count', () => {
+test('weekly habits show days with check-ins above the weekly outcomes', () => {
   const exercise = render([
     { id: 'first', date: shift(monday, 1), habit: 'exercise', value: 1, valueType: 'count' },
     { id: 'second', date: shift(monday, 3), habit: 'exercise', value: 1, valueType: 'count' },
   ], 'exercise');
   assert.equal((exercise.match(/data-date=/g) ?? []).length, 13);
+  assert.equal((exercise.match(/heatmap-day heat-logged/g) ?? []).length, 2);
+  assert.match(exercise, /heat-logged[^>]+Check-in logged/);
   assert.match(cell(exercise, monday), /heat-almost.*Week of .*2 occurrences/);
   assert.equal(cell(exercise, shift(monday, 1)), undefined);
   assert.match(cell(exercise, periodKey({ period: 'week' }, today)), /heat-open/);

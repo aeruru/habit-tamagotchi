@@ -10,7 +10,7 @@ const axisDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'nume
 const outcomeLabels = { empty: 'No check-ins', miss: 'Below almost goal', skip: 'Skipped', almost: 'Almost goal', met: 'Goal met',
   open: 'In progress', inactive: 'Not tracked' };
 
-function heatmap(habit, recordsByPeriod, weeks, first, end, selectedDate, periodOutcome) {
+function heatmap(habit, recordsByPeriod, weeks, first, end, selectedDate, periodOutcome, checkInDays) {
   const weekly = habit.period === 'week';
   const selectedPeriod = periodKey(habit, selectedDate);
   const activeDate = selectedPeriod >= first && selectedPeriod <= end ? selectedPeriod : periodKey(habit, end);
@@ -39,11 +39,19 @@ function heatmap(habit, recordsByPeriod, weeks, first, end, selectedDate, period
         '" data-action="history-day" data-date="' + date + '" title="' + esc(label) + '" aria-label="' + esc(label) +
         '" aria-pressed="' + (date === selectedPeriod) + '" tabindex="' + (active ? 0 : -1) + '"></button>';
     }).join('');
-    return '<div class="heatmap-week"><span class="heatmap-month">' + esc(month) + '</span>' + cells + '</div>';
+    const activity = weekly ? weekdayLabels.map((_, weekday) => {
+      const date = shift(monday, weekday);
+      if (date > end) return '<span class="heatmap-future" aria-hidden="true"></span>';
+      const logged = checkInDays.has(date);
+      const label = esc(labelDate(date) + ' · ' + (logged ? 'Check-in logged' : 'No check-ins'));
+      return '<span class="heatmap-day heat-' + (logged ? 'logged' : 'empty') +
+        '" role="img" title="' + label + '" aria-label="' + label + '"></span>';
+    }).join('') : '';
+    return '<div class="heatmap-week"><span class="heatmap-month">' + esc(month) + '</span>' + activity + cells + '</div>';
   }).join('');
-  const labels = weekly ? '<span>Week</span>' :
-    weekdayLabels.map((day, index) => '<span>' + (index % 2 === 0 ? day : '') + '</span>').join('');
-  const instructions = weekly ? 'Weekly activity. Use left and right arrow keys to choose a week.' :
+  const labels = weekdayLabels.map((day, index) => '<span>' + (index % 2 === 0 ? day : '') + '</span>').join('') +
+    (weekly ? '<span>Week</span>' : '');
+  const instructions = weekly ? 'Daily check-ins and weekly goals. Use left and right arrow keys to choose a week.' :
     'Daily activity. Use arrow keys to choose a day.';
   return '<div class="chart-scroll heatmap-scroll"><div class="heatmap' + (weekly ? ' heatmap-weekly' : '') +
     '" role="group" aria-label="' + instructions + '">' +
@@ -51,11 +59,12 @@ function heatmap(habit, recordsByPeriod, weeks, first, end, selectedDate, period
     '<p class="heatmap-summary">' + esc(summary) + '</p>';
 }
 
-function heatmapLegend() {
+function heatmapLegend(showDailyActivity) {
   const items = ['empty', 'miss', 'skip', 'almost', 'met', 'open'].map(status =>
     '<span><i class="heat-' + status + '" aria-hidden="true"></i>' +
     (status === 'open' ? 'Open or untracked' : outcomeLabels[status]) + '</span>');
-  return '<div class="heatmap-legend" aria-label="Goal outcomes">' + items.join('') + '</div>';
+  if (showDailyActivity) items.unshift('<span><i class="heat-logged" aria-hidden="true"></i>Daily check-in logged</span>');
+  return '<div class="heatmap-legend" aria-label="Heatmap legend">' + items.join('') + '</div>';
 }
 
 function periodOutcomes(state, id, habit, records, trackingStart, end) {
@@ -221,7 +230,9 @@ function valueChart(unit, points, firstDate, lastDate) {
 
 function trendRow(state, id, habit, records, weeks, start, end, selectedDate, trackingStart) {
   const recordsByPeriod = new Map();
+  const checkInDays = new Set();
   for (const row of records) {
+    if (!row.skip) checkInDays.add(row.date);
     const date = periodKey(habit, row.date);
     if (!recordsByPeriod.has(date)) recordsByPeriod.set(date, []);
     recordsByPeriod.get(date).push(row);
@@ -242,7 +253,7 @@ function trendRow(state, id, habit, records, weeks, start, end, selectedDate, tr
   return '<article class="trend-row panel padded" data-trend-habit="' + esc(id) + '">' +
     '<h2><span aria-hidden="true">' + esc(habit.icon) + '</span> ' + esc(habit.name) + '</h2>' +
     '<p class="trend-pet-level">' + levels.join(' · ') + '</p>' +
-    '<div class="trend-row-charts"><div><h3>Activity</h3>' + heatmap(habit, recordsByPeriod, weeks, start, end, selectedDate, status) + '</div>' +
+    '<div class="trend-row-charts"><div><h3>Activity</h3>' + heatmap(habit, recordsByPeriod, weeks, start, end, selectedDate, status, checkInDays) + '</div>' +
     '<div><h3>Check-in values</h3>' + values + '</div></div></article>';
 }
 
@@ -266,6 +277,6 @@ export function renderTrends(main, state, weeks, selectedDate, category = 'all')
     '<div class="trend-filters">' + categoryFilter('trend-category', category) + '<label>Range<select id="trend-range">' + trendRanges.map(range =>
       '<option value="' + range + '" ' + selected(range, weeks) + '>' + range + ' weeks</option>'
     ).join('') + '</select></label></div></header>' +
-    (rows.length ? heatmapLegend() + rows.join('') : '<p>No habits in this category.</p>') +
+    (rows.length ? heatmapLegend(habits.some(([, habit]) => habit.period === 'week')) + rows.join('') : '<p>No habits in this category.</p>') +
     renderPeriodOutcomes(state, selectedDate, category);
 }

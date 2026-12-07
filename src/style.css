@@ -165,7 +165,8 @@ dialog:has(.habit-editor-fields) .dialog-actions { margin-top: 12px; }
   gap: 4px;
   align-items: center;
 }
-.heatmap-weekly :is(.heatmap-week, .heatmap-labels) { grid-template-rows: 22px 16px; }
+.heatmap-weekly :is(.heatmap-week, .heatmap-labels) { grid-template-rows: 22px repeat(7, 16px) 22px; }
+.heatmap-weekly :is(.heatmap-week, .heatmap-labels) > :last-child { align-self: end; }
 .heatmap-labels { width: 34px; }
 .heatmap-week { width: 16px; }
 .heatmap-labels, .heatmap-month, .heatmap-legend { color: var(--muted); font-size: .78rem; }
@@ -180,6 +181,7 @@ dialog:has(.habit-editor-fields) .dialog-actions { margin-top: 12px; }
 }
 .heat-open, .heat-inactive { background: transparent; border-color: #aebcaa; }
 .heat-empty { background: #e0e3df; }
+.heat-logged { background: #6d9da9; }
 .heat-miss { background: #efb6af; }
 .heat-skip { background: repeating-linear-gradient(135deg, #a99b844d 0 2px, transparent 2px 5px); }
 .heat-almost { background: #bbd7b5; }
