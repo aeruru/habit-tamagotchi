@@ -45,7 +45,7 @@ export function createHabitEditor({ readState, save, say, showDialog, onReward }
       throw new Error('Enter a number from 0 to ' + maxCheckInNumber.toLocaleString() + ' with at most two decimal places, such as 7.55 or 120.');
     }
     if (type === 'clock' && !selectableClockTime(values.value, original?.value)) {
-      throw new Error('Choose a time in 15-minute increments.');
+      throw new Error('Choose a time in 5-minute increments.');
     }
     const valueUnit = original?.valueUnit ?? (type === 'number' ? habit.unit ?? valueUnits[type] : valueUnits[type]);
     const row = { id: original?.id ?? crypto.randomUUID(), habit: id, date,

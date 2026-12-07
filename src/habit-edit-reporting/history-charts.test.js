@@ -43,6 +43,19 @@ test('weekly habits show days with check-ins above the weekly outcomes', () => {
   assert.match(cell(exercise, monday), /heat-almost.*Week of .*2 occurrences/);
   assert.equal(cell(exercise, shift(monday, 1)), undefined);
   assert.match(cell(exercise, periodKey({ period: 'week' }, today)), /heat-open/);
+  assert.match(exercise, /Weekly totals/);
+  assert.match(exercise, /Check-ins per week trend, 2 entries. Latest value 0 check-ins/);
+  assert.match(exercise, /<title>[^<]+ · 2 check-ins<\/title>/);
+});
+
+test('daily Count habits combine check-ins on the same day and chart zeros on empty days', () => {
+  const markup = render([
+    { id: 'one', date: monday, habit: 'walks', value: 1, valueType: 'count' },
+    { id: 'two', date: monday, habit: 'walks', value: 2, valueType: 'count' },
+  ], 'walks');
+  assert.match(markup, /Daily totals/);
+  assert.match(markup, /<title>[^<]+ · 3 check-ins<\/title>/);
+  assert.match(markup, /Latest value 0 check-ins/);
 });
 
 test('the trend is a least-squares fit against elapsed days, including gaps', () => {

@@ -131,7 +131,7 @@ export function habitDialog(state, showDialog, save, say, id, categoryDefault = 
     if (usesClockTarget && !deadline) throw new Error('Choose a goal time.');
     const grace = usesClockTarget ? form.get('grace') ?? '' : '';
     if ((deadline && !selectableClockTime(deadline, settings.deadline)) || (grace && !selectableClockTime(grace, settings.grace))) {
-      throw new Error('Choose times in 15-minute increments.');
+      throw new Error('Choose times in 5-minute increments.');
     }
     if (grace && (!deadline || clockOrder(grace, deadline) <= clockOrder(deadline, deadline))) {
       throw new Error('Choose an almost-goal time later than the goal time.');

@@ -114,6 +114,19 @@ function valueSeries(records, deadline) {
   return series;
 }
 
+function checkInCountSeries(state, id, habit, recordsByPeriod, start, end, trackingStart) {
+  const weekly = habit.period === 'week';
+  const trackingPeriod = periodKey(habit, trackingStart);
+  const first = trackingPeriod > start ? trackingPeriod : start;
+  const points = [];
+  for (let date = first; date <= end; date = shift(date, weekly ? 7 : 1)) {
+    if (!isScheduled(settingsAt(state, id, date), date) && !recordsByPeriod.has(date)) continue;
+    const value = measure(recordsByPeriod.get(date) ?? []);
+    points.push({ date, value, label: value + (value === 1 ? ' check-in' : ' check-ins') });
+  }
+  return points.length ? new Map([[weekly ? 'Check-ins per week' : 'Check-ins per day', points]]) : new Map();
+}
+
 const axisNumber = new Intl.NumberFormat(undefined, { maximumSignificantDigits: 4 });
 function axisValue(unit, value) {
   if (unit !== 'Clock time') return axisNumber.format(value);
@@ -239,7 +252,10 @@ function trendRow(state, id, habit, records, weeks, start, end, selectedDate, tr
   }
   const { deadline } = settingsAt(state, id, periodKey(habit, end));
   const status = periodOutcomes(state, id, habit, records, trackingStart, end);
-  const series = valueSeries(records.filter(row => row.date >= start), deadline);
+  const countHabit = habit.type === 'count';
+  const firstTracked = [trackingStart, records[0]?.date ?? trackingStart].sort()[0];
+  const series = countHabit ? checkInCountSeries(state, id, habit, recordsByPeriod, start, checkInDate(habit, end), firstTracked) :
+    valueSeries(records.filter(row => row.date >= start), deadline);
   const values = [...series].map(([unit, points]) => valueChart(unit, points, start, end)).join('') ||
     '<p class="chart-empty">No recorded values in this range.</p>';
   const assigned = Object.keys(effects).filter(effect => state.assignments[effect] === id);
@@ -254,7 +270,8 @@ function trendRow(state, id, habit, records, weeks, start, end, selectedDate, tr
     '<h2><span aria-hidden="true">' + esc(habit.icon) + '</span> ' + esc(habit.name) + '</h2>' +
     '<p class="trend-pet-level">' + levels.join(' · ') + '</p>' +
     '<div class="trend-row-charts"><div><h3>Activity</h3>' + heatmap(habit, recordsByPeriod, weeks, start, end, selectedDate, status, checkInDays) + '</div>' +
-    '<div><h3>Check-in values</h3>' + values + '</div></div></article>';
+    '<div><h3>' + (countHabit ? (habit.period === 'week' ? 'Weekly totals' : 'Daily totals') : 'Check-in values') +
+    '</h3>' + values + '</div></div></article>';
 }
 
 export function renderTrends(main, state, weeks, selectedDate, category = 'all') {
