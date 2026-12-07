@@ -25,7 +25,8 @@ test('daily heatmaps use goal outcomes and value charts retain individual check-
   assert.match(cell(bedtime, dates[0]), /heat-met/);
   assert.match(cell(bedtime, monday), /heat-almost/);
   assert.match(cell(bedtime, dates[3]), /heat-skip/);
-  assert.match(cell(bedtime, dates[4]), /heat-miss.*Below almost goal/);
+  assert.match(cell(bedtime, dates[4]), /heat-miss.*Below almost goal.*23:45/);
+  assert.match(bedtime, /class="heatmap-summary"[^>]*>[^<]+Almost goal[^<]+23:20/);
   assert.match(cell(bedtime, dates[6]), /heat-empty.*No check-ins/);
   assert.match(cell(bedtime, today), /heat-open/);
   assert.equal((bedtime.match(/class="value-trend"/g) ?? []).length, 1);

@@ -18,9 +18,12 @@ function heatmap(habit, recordsByPeriod, weeks, first, end, selectedDate, period
   const describe = date => {
     const status = periodOutcome(date);
     if (status === 'empty') return outcomeLabels.empty;
-    const count = measure(recordsByPeriod.get(date) ?? []);
+    const rows = recordsByPeriod.get(date) ?? [];
+    const count = measure(rows);
     const activity = count === 0 ? 'No check-ins' : count + (count === 1 ? ' occurrence' : ' occurrences');
-    return outcomeLabels[status] + ' · ' + activity;
+    const values = rows.filter(row => !row.skip && row.valueType !== 'count' && row.valueType !== 'event')
+      .map(valueDisplay);
+    return outcomeLabels[status] + ' · ' + activity + (values.length ? ' · ' + values.join(', ') : '');
   };
   const summary = dateLabel(activeDate) + ' · ' + describe(activeDate);
   const columns = Array.from({ length: weeks }, (_, week) => {
