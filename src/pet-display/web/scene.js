@@ -12,18 +12,23 @@ export const treats = [
   { name: 'Braised short rib', file: 'shortrib.png', bounds: [280, 376, 677, 527] },
 ];
 export const weatherNames = ['Thunderstorm', 'Heavy rain', 'Light rain', 'Overcast', 'Clearing skies', 'Sunny', 'Radiant skies'];
-const overlayLevels = [6, 3, 2, 0];
+const overlayLevels = [6, 5, 4, 3, 2, 1, 0];
 const weatherOverlays = new Map();
 
 export function weatherOverlayFile(level, night) {
   const available = overlayLevels.find(candidate => candidate <= level);
   if (available === 0) return 'weather-level0-day.png';
+  if (available === 1) return 'weather-level1.png';
   return available === undefined ? undefined : 'weather-level' + available + '-' + (night ? 'night' : 'day') + '.png';
 }
 
 const skies = ['#414966', '#626d86', '#8194a7', '#b5c9d1', '#aad9ec', '#91d8ec', '#8ddfee'];
-const roofs = ['#63534d', '#79594e', '#96654f', '#ac7153', '#ba7855', '#c77759', '#c45d53', '#b84b54'];
-const walls = ['#82705c', '#9a7a60', '#ac8869', '#be9371', '#cea17a', '#deb487', '#e9c498', '#f3d1a1'];
+// Houses are ordered left to right across the top row, then the bottom row.
+const housingFrames = [
+  [27, 102, 373, 331], [415, 100, 361, 333], [786, 94, 375, 337], [1166, 88, 409, 345],
+  [52, 509, 446, 391], [517, 501, 491, 406], [1027, 481, 552, 428],
+];
+let housingSprite;
 const animal = { x: 407, y: 366, food: [79, 1], scale: 0.36 };
 // Source rectangles exclude the pose labels. The last value anchors the body horizontally.
 const pigFrames = {
@@ -107,6 +112,7 @@ function weatherSprite(file) {
 export function mountScene(canvas, readState, feeding, onEat, onFinish) {
   const ctx = canvas.getContext('2d');
   treatSprite(0);
+  housingSprite ??= loadSprite('housing/housing.png');
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
   let reward;
   let meal;
@@ -162,31 +168,14 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
   }
 
   function hut(level) {
-    ctx.save();
-    ctx.translate(0, 32);
-    line([[141, 322], [239, 330], [330, 319], [345, 325], [248, 340], [137, 329]], '#62503b52', 0, true);
-    line([[143, 237], [239, 237], [239, 331], [143, 323]], walls[Math.max(0, level - 2)], 0, true);
-    line([[239, 223], [329, 240], [329, 320], [239, 331]], walls[level], 0, true);
-    line([[120, 242], [173, 166], [263, 178], [239, 243]], roofs[level], 0, true);
-    line([[173, 166], [263, 178], [345, 247], [239, 237]], roofs[Math.max(0, level - 1)], 0, true);
-    for (let y = 263; y <= 310; y += 15) line([[149, y], [235, y + 4], [325, y - 3]], '#714e3c50');
-    ctx.fillStyle = '#6b4c40';
-    ctx.beginPath();
-    ctx.roundRect(256, 268, 37, 60, [14, 14, 0, 0]);
-    ctx.fill();
-    oval(283, 300, 2.6, 2.6, '#e9c48a');
-    ctx.fillStyle = level > 2 ? '#f7d88e' : '#817d76';
-    ctx.fillRect(171, 264, 35, 33);
-    ctx.strokeStyle = '#684f44';
-    ctx.lineWidth = 4;
-    ctx.strokeRect(171, 264, 35, 33);
-    line([[188, 266], [188, 295]], '#684f44');
-    line([[173, 280], [203, 280]], '#684f44');
-    if (level < 3) line([[159, 314], [205, 300]], '#6e5b4d', 7);
-    if (level >= 4) line([[160, 301], [214, 302]], '#916448', 7);
-    if (level >= 5) for (let i = 0; i < level; i++) oval(164 + i * 7, 298 - i % 2 * 5, 4, 4, '#e99592');
-    if (level === 7) line([[259, 181], [259, 152], [287, 158], [259, 165]], '#f3d48f', 0, true);
-    ctx.restore();
+    if (!housingSprite.naturalWidth) return;
+    const [sx, sy, width, height] = housingFrames[Math.min(level, housingFrames.length - 1)];
+    const scale = Math.min(225 / width, 185 / height);
+    const drawnWidth = width * scale;
+    const drawnHeight = height * scale;
+    oval(232, 362, drawnWidth * 0.46, 8, '#62503b52');
+    ctx.drawImage(housingSprite, sx, sy, width, height,
+      232 - drawnWidth / 2, 365 - drawnHeight, drawnWidth, drawnHeight);
   }
 
   function drawPet(state, art, sprite, walkSprite, time, pose, eating, rewardAge) {
@@ -326,8 +315,8 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
       const overlay = weatherSprite(overlayFile);
       if (overlay.naturalWidth) ctx.drawImage(overlay, 0, 0, canvas.width, canvas.height);
     }
-    if (overlayFile === 'weather-level0-day.png') {
-      const rain = weatherSprite('weather-level0-rain-animation.png');
+    if (state.weather === 0 || state.weather === 1) {
+      const rain = weatherSprite('weather-level' + state.weather + '-rain-animation.png');
       ctx.save();
       ctx.globalAlpha = state.weather === 0 ? 0.8 : 0.55;
       stormFrame(rain, Math.floor(t / 140) % 4, 0, 0, canvas.width, canvas.height);

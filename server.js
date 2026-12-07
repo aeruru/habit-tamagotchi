@@ -20,7 +20,7 @@ const files = new Map([
 const port = Number(process.env.PORT ?? 43183);
 createServer(async (request, response) => {
   const path = request.url.split('?')[0];
-  const asset = /^\/src\/pet-display\/web\/assets\/(?:app-icon\.png|(?:weather|pet|treats)\/[a-z0-9-]+\.png)$/.test(path);
+  const asset = /^\/src\/pet-display\/web\/assets\/(?:app-icon\.png|(?:weather|pet|treats|housing)\/[a-z0-9-]+\.png)$/.test(path);
   const file = files.get(path) ?? (asset ? [path.slice(1), 'image/png'] : undefined);
   if (!file) return response.writeHead(404).end();
   try {
