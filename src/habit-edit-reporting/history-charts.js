@@ -10,22 +10,23 @@ const axisDate = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'nume
 const outcomeLabels = { empty: 'No check-ins', miss: 'Below almost goal', skip: 'Skipped', almost: 'Almost goal', met: 'Goal met',
   open: 'In progress', inactive: 'Not tracked' };
 
-function heatmap(habit, recordsByPeriod, weeks, first, end, selectedDate, periodOutcome, checkInDays) {
+function heatmap(habit, recordsByPeriod, weeks, first, end, selectedDate, periodOutcome, recordsByDay, inspectDay) {
   const weekly = habit.period === 'week';
-  const selectedPeriod = periodKey(habit, selectedDate);
+  const selectedPeriod = inspectDay ? selectedDate : periodKey(habit, selectedDate);
   const activeDate = selectedPeriod >= first && selectedPeriod <= end ? selectedPeriod : periodKey(habit, end);
   const dateLabel = date => (weekly ? 'Week of ' : '') + labelDate(date);
-  const describe = date => {
+  const describe = (date, rows = recordsByPeriod.get(date) ?? []) => {
     const status = periodOutcome(date);
     if (status === 'empty') return outcomeLabels.empty;
-    const rows = recordsByPeriod.get(date) ?? [];
     const count = measure(rows);
     const activity = count === 0 ? 'No check-ins' : count + (count === 1 ? ' occurrence' : ' occurrences');
     const values = rows.filter(row => !row.skip && row.valueType !== 'count' && row.valueType !== 'event')
       .map(valueDisplay);
     return outcomeLabels[status] + ' · ' + activity + (values.length ? ' · ' + values.join(', ') : '');
   };
-  const summary = dateLabel(activeDate) + ' · ' + describe(activeDate);
+  const summary = inspectDay ? labelDate(activeDate) + ' · Weekly: ' +
+    describe(periodKey(habit, activeDate), recordsByDay.get(activeDate) ?? []) :
+    dateLabel(activeDate) + ' · ' + describe(activeDate);
   const columns = Array.from({ length: weeks }, (_, week) => {
     const monday = shift(first, week * 7);
     const previous = shift(monday, -7);
@@ -37,24 +38,27 @@ function heatmap(habit, recordsByPeriod, weeks, first, end, selectedDate, period
       const date = shift(monday, weekday);
       if (date > end) return '<span class="heatmap-future" aria-hidden="true"></span>';
       const label = dateLabel(date) + ', ' + localDate(date).getFullYear() + ' · ' + describe(date);
-      const active = date === activeDate;
+      const active = !inspectDay && date === activeDate;
       return '<button type="button" class="heatmap-day heat-' + periodOutcome(date) +
         '" data-action="history-day" data-date="' + date + '" title="' + esc(label) + '" aria-label="' + esc(label) +
-        '" aria-pressed="' + (date === selectedPeriod) + '" tabindex="' + (active ? 0 : -1) + '"></button>';
+        '" aria-pressed="' + (!inspectDay && date === selectedPeriod) + '" tabindex="' + (active ? 0 : -1) + '"></button>';
     }).join('');
     const activity = weekly ? weekdayLabels.map((_, weekday) => {
       const date = shift(monday, weekday);
       if (date > end) return '<span class="heatmap-future" aria-hidden="true"></span>';
-      const logged = checkInDays.has(date);
-      const label = esc(labelDate(date) + ' · ' + (logged ? 'Check-in logged' : 'No check-ins'));
-      return '<span class="heatmap-day heat-' + (logged ? 'logged' : 'empty') +
-        '" role="img" title="' + label + '" aria-label="' + label + '"></span>';
+      const rows = recordsByDay.get(date) ?? [];
+      const logged = rows.length > 0;
+      const label = esc(labelDate(date) + ' · ' + describe(monday, rows));
+      const active = inspectDay && date === activeDate;
+      return '<button type="button" class="heatmap-day heat-' + (logged ? 'logged' : 'empty') +
+        '" data-action="history-day" data-detail-day="true" data-date="' + date + '" title="' + label + '" aria-label="' + label +
+        '" aria-pressed="' + active + '" tabindex="' + (active || !inspectDay && date === activeDate ? 0 : -1) + '"></button>';
     }).join('') : '';
     return '<div class="heatmap-week"><span class="heatmap-month">' + esc(month) + '</span>' + activity + cells + '</div>';
   }).join('');
   const labels = weekdayLabels.map((day, index) => '<span>' + (index % 2 === 0 ? day : '') + '</span>').join('') +
     (weekly ? '<span>Week</span>' : '');
-  const instructions = weekly ? 'Daily check-ins and weekly goals. Use left and right arrow keys to choose a week.' :
+  const instructions = weekly ? 'Daily check-ins and weekly goals. Use arrow keys to move between days or weeks.' :
     'Daily activity. Use arrow keys to choose a day.';
   return '<div class="chart-scroll heatmap-scroll"><div class="heatmap' + (weekly ? ' heatmap-weekly' : '') +
     '" role="group" aria-label="' + instructions + '">' +
@@ -189,25 +193,30 @@ export function sampleCheckInJournal(state, end = today()) {
   return { id: 'sample-check-ins', start, updated, records, settings };
 }
 
-function linearTrend(points) {
-  const first = points[0].x;
-  const last = points.at(-1).x;
-  if (first === last) return null;
-
-  const meanX = points.reduce((sum, point) => sum + point.x, 0) / points.length;
-  const meanValue = points.reduce((sum, point) => sum + point.value, 0) / points.length;
-  let covariance = 0;
-  let variance = 0;
-  for (const point of points) {
-    const offset = point.x - meanX;
-    covariance += offset * (point.value - meanValue);
-    variance += offset ** 2;
+function smoothTrend(points) {
+  const days = new Map();
+  for (const { x, value } of points) {
+    const day = days.get(x) ?? { x, sum: 0, count: 0 };
+    day.sum += value;
+    day.count++;
+    days.set(x, day);
   }
-  const slope = covariance / variance;
-  return [first, last].map(x => ({ x, value: meanValue + slope * (x - meanX) }));
+  const averages = [...days.values()];
+  if (averages.length < 2) return [];
+  const bandwidth = Math.max(1, (averages.at(-1).x - averages[0].x) / 8);
+  return averages.map(({ x }) => {
+    let sum = 0;
+    let weights = 0;
+    for (const day of averages) {
+      const weight = Math.max(0, 1 - Math.abs(day.x - x) / bandwidth);
+      sum += weight * day.sum / day.count;
+      weights += weight;
+    }
+    return { x, value: sum / weights };
+  });
 }
 
-function valueChart(unit, points, firstDate, lastDate) {
+function valueChart(unit, points, firstDate, lastDate, isSelected) {
   const width = 720;
   const left = 64;
   const right = 694;
@@ -218,8 +227,8 @@ function valueChart(unit, points, firstDate, lastDate) {
   const daysFromStart = date => (Date.parse(date) - Date.parse(firstDate)) / 86400000;
   const days = daysFromStart(lastDate);
   const positions = points.map(point => ({ ...point, x: daysFromStart(point.date) }));
-  const trend = linearTrend(positions);
-  const values = [...positions, ...(trend ?? [])].map(point => point.value);
+  const trend = smoothTrend(positions);
+  const values = positions.map(point => point.value);
   const min = Math.min(...values);
   const max = Math.max(...values);
   const padding = min === max ? (unit === 'Clock time' ? 30 : Math.max(0.5, Math.abs(min) * 0.1)) : (max - min) * 0.08;
@@ -231,24 +240,43 @@ function valueChart(unit, points, firstDate, lastDate) {
     '<line x1="' + left + '" x2="' + right + '" y1="' + y(value) + '" y2="' + y(value) + '"/>' +
     '<text x="' + (left - 8) + '" y="' + y(value) + '" text-anchor="end" dominant-baseline="middle">' + esc(axisValue(unit, value)) + '</text>'
   ).join('');
-  const line = trend ? '<line class="value-trend" x1="' + x(trend[0].x) + '" y1="' + y(trend[0].value) +
-    '" x2="' + x(trend[1].x) + '" y2="' + y(trend[1].value) + '"/>' : '';
-  const dots = positions.map(point => '<circle cx="' + x(point.x) + '" cy="' + y(point.value) + '" r="3.5"><title>' +
-    esc(labelDate(point.date) + ' · ' + point.label) + '</title></circle>').join('');
+  const curve = trend.map(point => [x(point.x), y(point.value)]);
+  let path = '';
+  if (curve.length) {
+    path = 'M ' + curve[0].join(' ');
+    for (let i = 1; i < curve.length - 1; i++) {
+      const [px, py] = curve[i];
+      const [nx, ny] = curve[i + 1];
+      path += ' Q ' + px + ' ' + py + ' ' + (px + nx) / 2 + ' ' + (py + ny) / 2;
+    }
+    path += ' L ' + curve.at(-1).join(' ');
+  }
+  const line = path ? '<path class="value-trend" d="' + path + '"/>' : '';
+  const dots = positions.map(point => {
+    const active = isSelected(point.date);
+    return '<circle cx="' + x(point.x) + '" cy="' + y(point.value) +
+      (active ? '" r="6" class="value-point-selected"' : '" r="3.5"') + '><title>' +
+      esc(labelDate(point.date) + ' · ' + point.label) + '</title></circle>';
+  }).join('');
   const dates = '<text x="' + left + '" y="181">' + esc(axisDate.format(start)) + '</text><text x="' + right +
     '" y="181" text-anchor="end">' + esc(axisDate.format(end)) + '</text>';
   return '<figure class="value-chart"><figcaption>' + esc(unit === 'number' || unit === 'integer' ? 'Recorded value' : unit) +
-    (trend ? '<span class="value-trend-key">Linear trend</span>' : '') + '</figcaption>' +
+    (path ? '<span class="value-trend-key">Smoothed trend</span>' : '') + '</figcaption>' +
     '<div class="chart-scroll"><svg viewBox="0 0 ' + width + ' 194" role="img" aria-label="' +
     esc(unit + ' trend, ' + points.length + ' entries. Latest value ' + points.at(-1).label) + '">' +
     ticks + line + dots + dates + '</svg></div></figure>';
 }
 
-function trendRow(state, id, habit, records, weeks, start, end, selectedDate, trackingStart) {
+function trendRow(state, id, habit, records, weeks, start, end, trackingStart, selection) {
+  const selectedDate = selection?.date ?? end;
+  const inspectDay = habit.period === 'week' && selection?.detailDay;
   const recordsByPeriod = new Map();
-  const checkInDays = new Set();
+  const recordsByDay = new Map();
   for (const row of records) {
-    if (!row.skip) checkInDays.add(row.date);
+    if (habit.period === 'week' && !row.skip) {
+      if (!recordsByDay.has(row.date)) recordsByDay.set(row.date, []);
+      recordsByDay.get(row.date).push(row);
+    }
     const date = periodKey(habit, row.date);
     if (!recordsByPeriod.has(date)) recordsByPeriod.set(date, []);
     recordsByPeriod.get(date).push(row);
@@ -259,10 +287,12 @@ function trendRow(state, id, habit, records, weeks, start, end, selectedDate, tr
   const firstTracked = [trackingStart, records[0]?.date ?? trackingStart].sort()[0];
   const series = countHabit ? checkInCountSeries(state, id, habit, recordsByPeriod, start, checkInDate(habit, end), firstTracked) :
     valueSeries(records.filter(row => row.date >= start), deadline);
-  const values = [...series].map(([unit, points]) => valueChart(unit, points, start, end)).join('') ||
+  const isSelected = date => Boolean(selection) && (inspectDay && !countHabit ?
+    date === selectedDate : periodKey(habit, date) === periodKey(habit, selectedDate));
+  const values = [...series].map(([unit, points]) => valueChart(unit, points, start, end, isSelected)).join('') ||
     '<p class="chart-empty">No recorded values in this range.</p>';
   const assigned = Object.keys(effects).filter(effect => state.assignments[effect] === id);
-  const displayed = assigned.some(effect => effects[effect].max === 7) ? assigned : [...assigned, 'mood'];
+  const displayed = assigned.length ? assigned : [...assigned, 'mood'];
   const levels = displayed.map(effect => {
     const range = effects[effect];
     const { level } = progression(state, id, range, end);
@@ -272,12 +302,12 @@ function trendRow(state, id, habit, records, weeks, start, end, selectedDate, tr
   return '<article class="trend-row panel padded" data-trend-habit="' + esc(id) + '">' +
     '<h2><span aria-hidden="true">' + esc(habit.icon) + '</span> ' + esc(habit.name) + '</h2>' +
     '<p class="trend-pet-level">' + levels.join(' · ') + '</p>' +
-    '<div class="trend-row-charts"><div><h3>Activity</h3>' + heatmap(habit, recordsByPeriod, weeks, start, end, selectedDate, status, checkInDays) + '</div>' +
+    '<div class="trend-row-charts"><div><h3>Activity</h3>' + heatmap(habit, recordsByPeriod, weeks, start, end, selectedDate, status, recordsByDay, inspectDay) + '</div>' +
     '<div><h3>' + (countHabit ? (habit.period === 'week' ? 'Weekly totals' : 'Daily totals') : 'Check-in values') +
     '</h3>' + values + '</div></div></article>';
 }
 
-export function renderTrends(main, state, weeks, selectedDate, category = 'all') {
+export function renderTrends(main, state, weeks, selectedDate, category = 'all', selections = new Map()) {
   const end = today();
   const start = shift(periodKey({ period: 'week' }, end), -7 * (weeks - 1));
   const byHabit = new Map();
@@ -291,7 +321,8 @@ export function renderTrends(main, state, weeks, selectedDate, category = 'all')
     const records = byHabit.get(id) ?? [];
     records.sort((a, b) => a.date.localeCompare(b.date) || (a.updated ?? '').localeCompare(b.updated ?? ''));
     const trackingStart = habit.start ?? state.start;
-    return trendRow(state, id, habit, records, weeks, start, end, selectedDate, trackingStart);
+    const selection = selections.get(id);
+    return trendRow(state, id, habit, records, weeks, start, end, trackingStart, selection);
   });
   main.innerHTML = '<header class="intro"><h1>Trends<span>.</span></h1>' +
     '<div class="trend-filters">' + categoryFilter('trend-category', category) + '<label>Range<select id="trend-range">' + trendRanges.map(range =>

@@ -34,4 +34,4 @@ Link to Google cloud hub for project: https://console.cloud.google.com/auth/audi
 - Weeks start Monday. Bedtime defaults to one check-in by 11:00 p.m. per day, with 11:30 p.m. as the almost-goal time. Sleep defaults to one entry in hours per day. Saved times and durations retain their original units in History.
 - Exercise defaults to three occurrences a week, walks to two occurrences a day, and hunger to one number check-in a day. The recorded hunger number does not affect whether the goal is met.
 - Walks award one randomly selected treat per achieved daily goal by default. History changes recalculate progress without playing rewards.
-- Mood and hut have eight levels each. The scene uses original provisional Canvas artwork with a ramen preview and reusable placement anchors.
+- Weather, mood, and hut each use levels 1–7. The scene uses original provisional Canvas artwork with a ramen preview and reusable placement anchors.

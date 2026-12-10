@@ -2,7 +2,7 @@ import { mountScene, treats, weatherNames } from './scene.js';
 
 function moodText(scene) {
   if (scene.mood < 4) return scene.pet === 'hedgehog' ? 'Sleepy hedgehog' : 'Sleepy piglet';
-  if (scene.weather < 3) return 'Waiting for clearer skies';
+  if (scene.weather < 4) return 'Waiting for clearer skies';
   return 'Exploring the grove';
 }
 
@@ -82,7 +82,7 @@ export function createPetPanel(main, readScene) {
 
   function render(previousCanvas) {
     const scene = readScene();
-    main.querySelector('#weather').textContent = (scene.night ? '☾ ' : '☀ ') + weatherNames[scene.weather];
+    main.querySelector('#weather').textContent = (scene.night ? '☾ ' : '☀ ') + weatherNames[scene.weather - 1];
     main.querySelector('#pet-state').textContent = rewardName || moodText(scene);
     if (previousCanvas) main.querySelector('canvas').replaceWith(previousCanvas);
     main.querySelector('canvas').setAttribute('aria-label',

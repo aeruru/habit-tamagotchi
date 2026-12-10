@@ -10,7 +10,7 @@ const legacyValueTypes = { bedtime: 'clock', sleep: 'duration', exercise: 'event
 export const valueUnits = { count: 'occurrences', clock: 'local time', number: 'number', integer: 'integer', duration: 'hours', rating: 'rating 1–5', event: 'occurrences' };
 
 export const effects = {
-  weather: { start: 3, max: 6 }, mood: { start: 4, max: 7 }, hut: { start: 2, max: 7 },
+  weather: { start: 4, max: 7 }, mood: { start: 4, max: 7 }, hut: { start: 2, max: 7 },
 };
 export const defaultAssignments = { weather: 'bedtime', mood: 'sleep', hut: 'exercise' };
 export const habitCategories = { health: 'Health', work: 'Work', family: 'Family' };
@@ -144,10 +144,10 @@ export function progression(state, id, range, now = dateKey()) {
     if (!isScheduled(settings, date)) continue;
     const result = outcome(settings, groups.get(date) ?? [], closed);
     if (result === 'met') {
-      level = Math.min(range.max, level + 1);
+      level = Math.min(range.max, level + 2);
       streak++;
     } else if (result === 'almost' || result === 'miss') {
-      level = result === 'almost' ? Math.max(0, level - 1) : Math.floor(level / 2);
+      level = result === 'almost' ? Math.min(range.max, level + 1) : Math.max(1, Math.floor(level / 2));
       streak = 0;
     }
   }

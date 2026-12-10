@@ -7,6 +7,15 @@ const row = (habit, date, value, id = habit + date) => ({ habit, date, value, id
 const operation = (id, fields) => ({ id, updated: id, start: monday, ...fields });
 const state = records => materialize([operation('1', { records })], monday);
 
+test('weather, mood, and hut stay within levels one through seven', () => {
+  const data = state([]);
+  data.assignments = { weather: 'hunger', mood: 'hunger', hut: 'hunger' };
+  for (const range of Object.values(effects)) {
+    assert.equal(range.max, 7);
+    assert.equal(progression(data, 'hunger', range, shift(monday, 7)).level, 1);
+  }
+});
+
 test('new profiles start with three habits or copy source settings without history', () => {
   const fresh = materialize([], monday, { reducedStarters: true });
   assert.deepEqual(Object.keys(fresh.habits), ['bedtime', 'sleep', 'exercise']);
@@ -37,13 +46,13 @@ test('previous-day habits keep yesterday open for logging until the next day', (
   const empty = materialize([operation('1', { habits: [definition] })], tuesday);
   assert.equal(checkInDate(empty.habits.hunger, tuesday), monday);
   assert.equal(checkInDate(empty.habits.exercise, tuesday), tuesday);
-  assert.deepEqual(progression(empty, 'hunger', range, tuesday), { level: 3, streak: 0 });
-  assert.deepEqual(progression(empty, 'hunger', range, wednesday), { level: 1, streak: 0 });
+  assert.deepEqual(progression(empty, 'hunger', range, tuesday), { level: 4, streak: 0 });
+  assert.deepEqual(progression(empty, 'hunger', range, wednesday), { level: 2, streak: 0 });
   const logged = materialize([operation('1', {
     habits: [definition],
     records: [row('hunger', monday, 4), row('hunger', tuesday, 3)],
   })], tuesday);
-  assert.deepEqual(progression(logged, 'hunger', range, tuesday), { level: 4, streak: 1 });
+  assert.deepEqual(progression(logged, 'hunger', range, tuesday), { level: 6, streak: 1 });
 });
 
 test('days off preserve a streak and a missed scheduled day resets it', () => {
@@ -55,8 +64,8 @@ test('days off preserve a streak and a missed scheduled day resets it', () => {
       settings: [{ habit: 'hunger', date: friday, days, updated: '1' }],
       records: [row('hunger', friday, 4), row('hunger', shift(friday, 1), 4)],
     })], nextMonday);
-    assert.deepEqual(progression(data, 'hunger', effects.weather, nextMonday), { level: 4, streak: 1 });
-    assert.deepEqual(progression(data, 'hunger', effects.weather, shift(nextMonday, 1)), { level: 2, streak: 0 });
+    assert.deepEqual(progression(data, 'hunger', effects.weather, nextMonday), { level: 6, streak: 1 });
+    assert.deepEqual(progression(data, 'hunger', effects.weather, shift(nextMonday, 1)), { level: 3, streak: 0 });
   }
 });
 
@@ -69,8 +78,8 @@ test('older bedtime targets and sleep values remain readable', () => {
   assert.equal(settingsAt(data, 'bedtime', monday).deadline, '23:30');
   assert.equal(settingsAt(data, 'bedtime', monday).grace, '00:00');
   assert.deepEqual(data.records.map(({ value, valueType }) => [value, valueType]), [['23:55', 'clock'], [7.5, 'duration']]);
-  assert.equal(progression(data, 'bedtime', effects.weather, monday).level, 3);
-  assert.equal(progression(data, 'sleep', effects.mood, monday).level, 5);
+  assert.equal(progression(data, 'bedtime', effects.weather, monday).level, 4);
+  assert.equal(progression(data, 'sleep', effects.mood, monday).level, 6);
 });
 
 test('corrections replace a record by ID and replay subsequent periods in order', () => {
@@ -78,11 +87,11 @@ test('corrections replace a record by ID and replay subsequent periods in order'
   const last = row('bedtime', shift(monday, 1), '22:00');
   const history = [operation('1', { records: [first, last] }), operation('2', { records: [{ id: first.id, deleted: true }] })];
   const date = shift(monday, 2);
-  assert.equal(progression(materialize(history.slice(0, 1), date), 'bedtime', effects.weather, date).level, 5);
-  assert.equal(progression(materialize(history.reverse(), date), 'bedtime', effects.weather, date).level, 2);
+  assert.equal(progression(materialize(history.slice(0, 1), date), 'bedtime', effects.weather, date).level, 7);
+  assert.equal(progression(materialize(history.reverse(), date), 'bedtime', effects.weather, date).level, 4);
 });
 
-test('weekly exercise counts occurrences, awards early, and waits to downgrade', () => {
+test('weekly exercise counts occurrences, awards goals early, and scores almost goals at week close', () => {
   const range = { max: 7, start: 5 };
   const days = [
     row('exercise', monday, 1), row('exercise', monday, 1, 'another'),
@@ -91,8 +100,8 @@ test('weekly exercise counts occurrences, awards early, and waits to downgrade',
   const sunday = shift(monday, 6);
   const nextWeek = shift(monday, 7);
   assert.equal(progression(state(days.slice(0, 2)), 'exercise', range, sunday).level, 5);
-  assert.equal(progression(state(days), 'exercise', range, sunday).level, 6);
-  assert.equal(progression(state(days.slice(0, 2)), 'exercise', range, nextWeek).level, 4);
+  assert.equal(progression(state(days), 'exercise', range, sunday).level, 7);
+  assert.equal(progression(state(days.slice(0, 2)), 'exercise', range, nextWeek).level, 6);
   assert.equal(progression(state(days.slice(0, 1)), 'exercise', range, nextWeek).level, 2);
 });
 
@@ -101,15 +110,15 @@ test('walk overflow stays in history and effect reassignment uses the receiving 
   data.assignments = { ...data.assignments, weather: 'walks', hut: 'walks' };
   assert.equal(measure(data.records), 3);
   const result = sceneState(data, new Date(monday + 'T12:00:00'));
-  assert.equal(result.weather, 4);
-  assert.equal(result.hut, 3);
+  assert.equal(result.weather, 6);
+  assert.equal(result.hut, 4);
 });
 
 test('a skip preserves the streak while an empty closed day reduces the level', () => {
   const records = [row('bedtime', monday, '22:30'), { ...row('bedtime', shift(monday, 1)), skip: true }];
   const data = state(records);
-  assert.deepEqual(progression(data, 'bedtime', effects.weather, shift(monday, 2)), { level: 4, streak: 1 });
-  assert.deepEqual(progression(data, 'bedtime', effects.weather, shift(monday, 3)), { level: 2, streak: 0 });
+  assert.deepEqual(progression(data, 'bedtime', effects.weather, shift(monday, 2)), { level: 6, streak: 1 });
+  assert.deepEqual(progression(data, 'bedtime', effects.weather, shift(monday, 3)), { level: 3, streak: 0 });
 });
 
 test('custom clock and number habits count entries independently of their values', () => {
@@ -124,9 +133,9 @@ test('custom clock and number habits count entries independently of their values
       row('reading', shift(monday, 1), 0, 'fourth'),
     ],
   })], monday);
-  assert.equal(progression(data, 'coffee', effects.weather, monday).level, 4);
-  assert.equal(progression(data, 'reading', effects.weather, monday).level, 3);
-  assert.equal(progression(data, 'reading', effects.weather, shift(monday, 1)).level, 4);
+  assert.equal(progression(data, 'coffee', effects.weather, monday).level, 6);
+  assert.equal(progression(data, 'reading', effects.weather, monday).level, 4);
+  assert.equal(progression(data, 'reading', effects.weather, shift(monday, 1)).level, 6);
 });
 
 test('starter edits change the name, emoji, schedule, and future input type without rewriting old values', () => {
@@ -146,7 +155,7 @@ test('starter edits change the name, emoji, schedule, and future input type with
   assert.equal(data.records[0].value, '22:00');
   assert.equal(data.records[0].valueType, 'clock');
   assert.equal(data.records[1].note, 'Two sessions');
-  assert.equal(progression(data, 'bedtime', effects.weather, tuesday).level, 4);
+  assert.equal(progression(data, 'bedtime', effects.weather, tuesday).level, 6);
   assert.ok(Object.values(habits).every(habit => ['clock', 'count', 'number'].includes(habit.type)));
 });
 

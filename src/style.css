@@ -197,8 +197,9 @@ dialog:has(.habit-editor-fields) .dialog-actions { margin-top: 12px; }
 .value-chart svg { display: block; width: 100%; min-width: 25rem; max-width: 54rem; }
 .value-chart line { stroke: var(--line); }
 .value-chart text { fill: var(--muted); font-size: 13px; }
-.value-chart .value-trend { stroke: #518b62; stroke-width: 2; }
+.value-chart .value-trend { fill: none; stroke: #518b62; stroke-width: 2; }
 .value-chart circle { fill: var(--green); stroke: var(--white); stroke-width: 1.1; }
+.value-chart .value-point-selected { fill: #b46830; stroke: var(--ink); stroke-width: 2; }
 .chart-empty { font-size: .94rem; }
 @media (max-width: 760px) {
   .trend-row-charts { grid-template-columns: minmax(0, 1fr); }

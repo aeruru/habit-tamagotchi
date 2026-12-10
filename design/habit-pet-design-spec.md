@@ -27,14 +27,14 @@ Day- and week-based goals use the same progression rules. For each completed eva
 
 | Outcome | Level change |
 |---|---|
-| Goal met | Add one, up to the maximum |
-| Almost goal met | Subtract one, down to zero |
-| Below almost goal | Halve and round down |
+| Goal met | Add two, up to the maximum |
+| Almost goal met | Add one, up to the maximum |
+| Below almost goal | Halve and round down, with a minimum of 1 |
 | Explicit skip | Hold the level and preserve the streak without adding to it |
 
 Validate that an almost-goal threshold is easier to meet than the goal. For bedtime, on time means at or before the deadline. Up to 30 minutes late, including the 30-minute mark, is a small infraction. More than 30 minutes late is a big infraction. An unlogged bedtime after the cutoff is a small infraction. Each habit offers Skip, and a skipped period is distinct from an unlogged period in history.
 
-Count goals can award their upgrade once as soon as the target is met. Apply downgrades when the period closes. For weekly exercise with a goal of 3 and almost goal of 2, the third distinct exercise day earns the upgrade. At week close, 2 days costs one level and 0–1 days halves it. A skipped week holds the level. Keep the streak count and the visual level distinct so a miss can end a streak while preserving some progress in the scene.
+Count goals can award their upgrade once as soon as the target is met. Score almost goals and misses when the period closes. For weekly exercise with a goal of 3 and almost goal of 2, the third distinct exercise day earns two levels. At week close, 2 days earns one level and 0–1 days halves the level, rounded down. A skipped week holds the level. Keep the streak count and the visual level distinct so a miss can end a streak while preserving some progress in the scene.
 
 Use the user's local calendar and associate an overnight sleep entry with its intended night, including bedtimes after midnight. Proposed v1 cutoff for Monday night is the end of Tuesday local time. Backfilling or correcting an entry replaces its previous outcome and recalculates subsequent levels in date order.
 
@@ -42,9 +42,9 @@ Use the user's local calendar and associate an overnight sleep entry with its in
 
 Weather, mood, and hut each accept one controlling habit or can be left unassigned. A user can assign the same habit to multiple effects. Several habits can award treats. Reassigning an effect uses the newly selected habit's existing history immediately. Compute its current level from that history using the receiving effect's range.
 
-- **Weather** has seven levels, 0–6. Start at level 3, overcast. The lowest levels are stormy. At the highest level, show sunshine and rainbows during the day and shooting stars at night.
+- **Weather** has seven levels, 1–7. Start at level 4, overcast. The lowest levels are stormy. At the highest level, show sunshine and rainbows during the day and shooting stars at night.
 - **Mood and energy** affect the pig's expression and motion. Weather can make the pig look sad while short sleep can independently make it yawn or move slowly. An on-time bedtime and short sleep can therefore produce a brighter scene with a sleepy pig.
-- **Hut condition** visibly improves as its controlling habit makes progress. Plan for seven to ten artwork levels for hut condition and mood.
+- **Hut condition** visibly improves as its controlling habit makes progress. Hut condition and mood both use levels 1–7.
 - **Treats** are brief eating animations. The pet has no favorite foods. The initial catalog is ramen, strawberry cheesecake, chocolate mousse, butternut squash soup, soft tofu soup, shortbread cookie, ice cream, meat skewers, chocolate truffles, and braised short rib. A proposed default is one treat per achieved count goal per period. For observation habits, use the act of checking in if the user enables treat rewards. Historical recalculations should update the scene without replaying rewards.
 
 Keep habit evaluation independent of the renderer. Define each animal through its animation assets, supported mood levels, and anchors for hut placement and food. Define weather scenes, hut art, and treat art independently so adding a new animal or changing the artwork does not require changes to habit rules. The website and a future desktop display should consume the same scene state.

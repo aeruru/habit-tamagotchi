@@ -35,6 +35,7 @@ let visibleHistoryCount = historyPageSize;
 let checkInCategory = 'health';
 let settingsHabitCategory = 'health';
 let historyCategory = 'all';
+const trendSelections = new Map();
 let trendCategory = 'all';
 let trendWeeks = trendRanges[0];
 let testMode = false;
@@ -235,6 +236,7 @@ function signIn() {
   }).catch(error => say(error.message));
 }
 function activateProfile(profile) {
+  trendSelections.clear();
   clearTimeout(syncTimer);
   activeProfile = profile;
   googleConnection.activeProfile = profile;
@@ -382,17 +384,17 @@ function home(previousCanvas) {
   }
   pet.render(previousCanvas);
   renderCheckIns(main.querySelector('#cards'), state, checkInCategory);
-  const previews = [undefined, ...weatherNames.keys()].map(level =>
+  const previews = [undefined, ...weatherNames.map((_, index) => index + 1)].map(level =>
     '<button type="button" class="link" data-action="weather-preview" data-level="' + (level ?? '') +
     '" aria-pressed="' + (level === weatherPreview) + '">' +
-    (level === undefined ? 'Auto' : level + ' · ' + weatherNames[level]) + '</button>');
+    (level === undefined ? 'Auto' : level + ' · ' + weatherNames[level - 1]) + '</button>');
   const lighting = [[undefined, 'Auto'], [false, 'Day'], [true, 'Night']].map(([night, label]) =>
     '<button type="button" class="link" data-action="lighting-preview" data-mode="' + (night ?? '') +
     '" aria-pressed="' + (night === nightPreview) + '">' + label + '</button>');
   const overlay = weatherOverlayFile(weatherPreview ?? scene.weather, nightPreview ?? scene.night);
   main.insertAdjacentHTML('beforeend', '<div class="weather-previews" role="group" aria-label="Weather preview">' +
     '<strong>Weather preview</strong>' + previews.join('') +
-    (weatherPreview === undefined ? '' : '<small>' + (overlay ? 'Overlay level ' + overlay.match(/level(\d+)/)[1] : 'No overlay available') + '</small>') + '</div>' +
+    (weatherPreview === undefined ? '' : '<small>' + (overlay ? 'Overlay level ' + (Number(overlay.match(/level(\d+)/)[1]) + 1) : 'No overlay available') + '</small>') + '</div>' +
     '<div class="weather-previews" role="group" aria-label="Day and night preview"><strong>Lighting preview</strong>' +
     lighting.join('') + '</div>');
 }
@@ -432,7 +434,7 @@ function render() {
       connectPrompt('Connect Google to use Habit Tamagotchi.');
   } else if (page === '#history') renderHistory(main, state, visibleHistoryCount, historyCategory);
   else if (page === '#trends') {
-    renderTrends(main, state, trendWeeks, selectedHistoryDate(), trendCategory);
+    renderTrends(main, state, trendWeeks, selectedHistoryDate(), trendCategory, trendSelections);
     for (const heatmap of main.querySelectorAll('.heatmap-scroll')) {
       const activeDay = heatmap.querySelector('[tabindex="0"]');
       if (activeDay) heatmap.scrollLeft = Math.max(0, activeDay.offsetLeft - heatmap.clientWidth + 24);
@@ -444,8 +446,9 @@ function render() {
   renderStatus();
 }
 
-function chooseHistoryDay(date, row) {
+function chooseHistoryDay(date, row, detailDay) {
   const habitId = row.dataset.trendHabit;
+  trendSelections.set(habitId, { date, detailDay: Boolean(detailDay) });
   const scrollLeft = row.querySelector('.heatmap-scroll').scrollLeft;
   if (testMode) testDate = date;
   else historicalDate = date;
@@ -479,7 +482,7 @@ document.addEventListener('click', event => {
       case 'log': logDialog(id, date, undefined, true); break;
       case 'backfill': logDialog(id, selectedHistoryDate(), undefined, false); break;
       case 'edit': if (record) logDialog(record.habit, record.date, record, false); break;
-      case 'history-day': chooseHistoryDay(target.dataset.date, target.closest('.trend-row')); break;
+      case 'history-day': chooseHistoryDay(target.dataset.date, target.closest('.trend-row'), target.dataset.detailDay); break;
       case 'older-check-ins': {
         const firstOlderIndex = visibleHistoryCount;
         visibleHistoryCount += historyPageSize;
@@ -490,6 +493,7 @@ document.addEventListener('click', event => {
       case 'toggle-test-data':
         if (!checkInsAvailable()) break;
         testMode = !testMode;
+        trendSelections.clear();
         if (testMode && !testOperations) testOperations = [sampleCheckInJournal(materialize([]))];
         visibleHistoryCount = historyPageSize;
         undo = undefined;
@@ -575,7 +579,9 @@ main.addEventListener('keydown', event => {
   event.preventDefault();
   const date = shift(event.target.dataset.date, offsets[event.key]);
   const row = event.target.closest('.trend-row');
-  if (row.querySelector('[data-action="history-day"][data-date="' + date + '"]')) chooseHistoryDay(date, row);
+  const detailDay = event.target.dataset.detailDay;
+  const lane = detailDay ? '[data-detail-day]' : ':not([data-detail-day])';
+  if (row.querySelector('[data-action="history-day"][data-date="' + date + '"]' + lane)) chooseHistoryDay(date, row, detailDay);
 });
 main.addEventListener('submit', event => submitSettings(event, save, say));
 addEventListener('hashchange', () => {

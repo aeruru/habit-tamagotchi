@@ -5,10 +5,10 @@ import { renderTrends, sampleCheckInJournal } from './history-charts.js';
 
 const today = dateKey();
 const monday = shift(periodKey({ period: 'week' }, today), -7);
-function render(records, habitId, start = monday) {
+function render(records, habitId, start = monday, selectedDate = monday, inspectedHabit) {
   const state = materialize([{ id: 'test', updated: '1', start, records }], today);
   const view = {};
-  renderTrends(view, state, 13, monday);
+  renderTrends(view, state, 13, selectedDate, 'all', new Map([[habitId, { date: selectedDate, detailDay: inspectedHabit === habitId }]]));
   return view.innerHTML.split('data-trend-habit="' + habitId + '"')[1].split('</article>')[0];
 }
 const cell = (markup, date) => markup.match(new RegExp('<button[^>]+data-date="' + date + '"[^>]*>'))?.[0];
@@ -34,16 +34,18 @@ test('daily heatmaps use goal outcomes and value charts retain individual check-
 });
 
 test('weekly habits show days with check-ins above the weekly outcomes', () => {
-  const exercise = render([
+  const records = [
     { id: 'first', date: shift(monday, 1), habit: 'exercise', value: 1, valueType: 'count' },
     { id: 'second', date: shift(monday, 3), habit: 'exercise', value: 1, valueType: 'count' },
-  ], 'exercise');
-  assert.equal((exercise.match(/data-date=/g) ?? []).length, 13);
+  ];
+  const exercise = render(records, 'exercise');
+  assert.equal((exercise.match(/<button[^>]+data-action="history-day"(?! data-detail-day)/g) ?? []).length, 13);
   assert.equal((exercise.match(/heatmap-day heat-logged/g) ?? []).length, 2);
-  assert.match(exercise, /heat-logged[^>]+Check-in logged/);
-  assert.match(cell(exercise, monday), /heat-almost.*Week of .*2 occurrences/);
-  assert.equal(cell(exercise, shift(monday, 1)), undefined);
-  assert.match(cell(exercise, periodKey({ period: 'week' }, today)), /heat-open/);
+  assert.match(exercise, /heat-logged[^>]+Almost goal.*1 occurrence/);
+  assert.match(exercise.match(/<button[^>]+data-action="history-day" data-date="[^"]+"[^>]*Week of [^>]+2 occurrences[^>]*>/)?.[0], /heat-almost.*Week of .*2 occurrences/);
+  const inspected = render(records, 'exercise', monday, shift(monday, 1), 'exercise');
+  assert.match(inspected, /heatmap-summary[^>]+>[^<]+Weekly: Almost goal · 1 occurrence/);
+  assert.match(exercise, /heat-open[^>]+Week of [^>]+In progress/);
   assert.match(exercise, /Weekly totals/);
   assert.match(exercise, /Check-ins per week trend, 2 entries. Latest value 0 check-ins/);
   assert.match(exercise, /<title>[^<]+ · 2 check-ins<\/title>/);
@@ -59,19 +61,35 @@ test('daily Count habits combine check-ins on the same day and chart zeros on em
   assert.match(markup, /Latest value 0 check-ins/);
 });
 
-test('the trend is a least-squares fit against elapsed days, including gaps', () => {
+test('selecting a heatmap cell only changes that habit and highlights its matching chart point', () => {
+  const tuesday = shift(monday, 1);
+  const state = materialize([{ id: 'selection', updated: '1', start: monday, records: [
+    { id: 'bed', habit: 'bedtime', date: monday, value: '23:45', valueType: 'clock' },
+    { id: 'sleep', habit: 'sleep', date: tuesday, value: 7, valueType: 'number' },
+  ] }], today);
+  const view = {};
+  const selections = new Map([['sleep', { date: tuesday }]]);
+  renderTrends(view, state, 13, tuesday, 'all', selections);
+  const sleepBefore = view.innerHTML.split('data-trend-habit="sleep"')[1].split('</article>')[0];
+  selections.set('bedtime', { date: monday });
+  renderTrends(view, state, 13, monday, 'all', selections);
+  const sleepAfter = view.innerHTML.split('data-trend-habit="sleep"')[1].split('</article>')[0];
+  assert.equal(sleepAfter, sleepBefore);
+  const bedtime = view.innerHTML.split('data-trend-habit="bedtime"')[1].split('</article>')[0];
+  assert.match(bedtime, /class="value-point-selected"><title>[^<]+23:45/);
+});
+
+test('the smoothed trend curves through unevenly spaced dates', () => {
   const records = [[0, 2], [1, 6], [4, 6]].map(([offset, value], index) => ({
     id: String(index), date: shift(monday, offset), habit: 'sleep', value,
     valueType: 'number', valueUnit: 'hours',
   }));
   const markup = render(records, 'sleep');
-  const [, x1, y1, x2, y2] = markup.match(/class="value-trend" x1="([^"]+)" y1="([^"]+)" x2="([^"]+)" y2="([^"]+)"/).map(Number);
+  const [, path] = markup.match(/class="value-trend" d="([^"]+)"/);
   const dots = [...markup.matchAll(/<circle cx="([^"]+)" cy="([^"]+)"/g)].map(match => match.slice(1).map(Number));
-  const chartValue = y => 2 + 4 * (y - dots[0][1]) / (dots[1][1] - dots[0][1]);
-  assert.equal(x1, dots[0][0]);
-  assert.equal(x2, dots[2][0]);
-  assert.ok(Math.abs(chartValue(y1) - 44 / 13) < 1e-8);
-  assert.ok(Math.abs(chartValue(y2) - 84 / 13) < 1e-8);
+  assert.ok(path.startsWith('M ' + dots[0].join(' ')));
+  assert.ok(path.includes(' Q ' + dots[1].join(' ')));
+  assert.ok(path.endsWith(' L ' + dots[2].join(' ')));
 });
 
 test('multiple check-ins on just one day show dots without a trend line', () => {

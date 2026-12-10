@@ -16,7 +16,7 @@ const overlayLevels = [6, 5, 4, 3, 2, 1, 0];
 const weatherOverlays = new Map();
 
 export function weatherOverlayFile(level, night) {
-  const available = overlayLevels.find(candidate => candidate <= level);
+  const available = overlayLevels.find(candidate => candidate < level);
   if (available === 0) return 'weather-level0-day.png';
   if (available === 1) return 'weather-level1.png';
   return available === undefined ? undefined : 'weather-level' + available + '-' + (night ? 'night' : 'day') + '.png';
@@ -84,7 +84,7 @@ function petPose({ mood, weather, night }, time, rewardAge) {
   }
   if (night && mood <= 2) return 'sleep';
   if (mood < 4 && time % 6900 > 5720) return 'yawn';
-  if (mood < 4 || weather < 3) return 'tired';
+  if (mood < 4 || weather < 4) return 'tired';
   if (time % 4300 > 4135) return 'blink';
   if (mood >= 7) return 'excited';
   return mood >= 6 ? 'happy' : 'idle';
@@ -144,7 +144,7 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
   }
   function landscape({ weather, night }) {
     const gradient = ctx.createLinearGradient(0, 0, 0, 440);
-    gradient.addColorStop(0, night ? '#24324f' : skies[weather]);
+    gradient.addColorStop(0, night ? '#24324f' : skies[weather - 1]);
     gradient.addColorStop(1, night ? '#728091' : '#f8e4b9');
     ctx.fillStyle = gradient;
     ctx.fillRect(0, 0, 720, 440);
@@ -169,7 +169,7 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
 
   function hut(level) {
     if (!housingSprite.naturalWidth) return;
-    const [sx, sy, width, height] = housingFrames[Math.min(level, housingFrames.length - 1)];
+    const [sx, sy, width, height] = housingFrames[level - 1];
     const scale = Math.min(225 / width, 185 / height);
     const drawnWidth = width * scale;
     const drawnHeight = height * scale;
@@ -298,7 +298,7 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
           if (progress === 1) meal = undefined;
         }
       }
-    } else if (!reduced.matches && !eating && state.mood >= 4 && state.weather >= 3) {
+    } else if (!reduced.matches && !eating && state.mood >= 4 && state.weather >= 4) {
       walkTime += elapsed;
       pose = walkPose(walkTime);
     } else {
@@ -315,14 +315,14 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
       const overlay = weatherSprite(overlayFile);
       if (overlay.naturalWidth) ctx.drawImage(overlay, 0, 0, canvas.width, canvas.height);
     }
-    if (state.weather === 0 || state.weather === 1) {
-      const rain = weatherSprite('weather-level' + state.weather + '-rain-animation.png');
+    if (state.weather === 1 || state.weather === 2) {
+      const rain = weatherSprite('weather-level' + (state.weather - 1) + '-rain-animation.png');
       ctx.save();
-      ctx.globalAlpha = state.weather === 0 ? 0.8 : 0.55;
+      ctx.globalAlpha = state.weather === 1 ? 0.8 : 0.55;
       stormFrame(rain, Math.floor(t / 140) % 4, 0, 0, canvas.width, canvas.height);
       ctx.restore();
       const strikeAge = t % 7500 - 2100;
-      if (state.weather === 0 && !reduced.matches && strikeAge >= 0 && strikeAge < 640) {
+      if (state.weather === 1 && !reduced.matches && strikeAge >= 0 && strikeAge < 640) {
         const thunder = weatherSprite('weather-level0-thunder-animation.png');
         ctx.save();
         ctx.globalAlpha = 0.65 * Math.sin(Math.PI * strikeAge / 640);
