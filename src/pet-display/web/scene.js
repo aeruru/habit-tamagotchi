@@ -76,7 +76,7 @@ function walkPose(time) {
   };
 }
 
-function petPose({ mood, weather, night }, time, rewardAge) {
+function petPose({ mood, night }, time, rewardAge) {
   if (rewardAge !== undefined) {
     if (!time) return 'chew';
     if (rewardAge < 400) return 'excited';
@@ -84,7 +84,7 @@ function petPose({ mood, weather, night }, time, rewardAge) {
   }
   if (night && mood <= 2) return 'sleep';
   if (mood < 4 && time % 6900 > 5720) return 'yawn';
-  if (mood < 4 || weather < 4) return 'tired';
+  if (mood < 4) return 'tired';
   if (time % 4300 > 4135) return 'blink';
   if (mood >= 7) return 'excited';
   return mood >= 6 ? 'happy' : 'idle';

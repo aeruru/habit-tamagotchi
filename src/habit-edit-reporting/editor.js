@@ -29,7 +29,8 @@ export function createHabitEditor({ readState, save, say, showDialog, onReward }
     const state = readState();
     const habit = state.habits[id];
     const currentRows = rowsFor(state, id, date);
-    if (!settingsAt(state, id, periodKey(habit, date)).enabled && live) throw new Error('Enable this habit in Settings first.');
+    const settings = settingsAt(state, id, periodKey(habit, date));
+    if (!settings.enabled && live) throw new Error('Enable this habit in Settings first.');
     const skip = currentRows.find(row => row.skip);
     if (skip) throw new Error('Remove the skip for this period before adding a check-in.');
     const type = original?.valueType ?? habit.type;
@@ -44,13 +45,12 @@ export function createHabitEditor({ readState, save, say, showDialog, onReward }
     if (type === 'number' && !validCheckInNumber(values.value)) {
       throw new Error('Enter a number from 0 to ' + maxCheckInNumber.toLocaleString() + ' with at most two decimal places, such as 7.55 or 120.');
     }
-    if (type === 'clock' && !selectableClockTime(values.value, original?.value)) {
+    if (type === 'clock' && !selectableClockTime(values.value, original?.value ?? settings.deadline)) {
       throw new Error('Choose a time in 5-minute increments.');
     }
     const valueUnit = original?.valueUnit ?? (type === 'number' ? habit.unit ?? valueUnits[type] : valueUnits[type]);
     const row = { id: original?.id ?? crypto.randomUUID(), habit: id, date,
       ...values, valueType: type, valueUnit, note, skip: false, updated: new Date().toISOString() };
-    const settings = settingsAt(state, id, periodKey(habit, date));
     const rewardKey = settings.treatPerCheckIn ? 'check-in:' + row.id : id + ':' + periodKey(habit, date);
     const reward = live && isScheduled(settings, date) && !original && settings.treat && !state.rewards.has(rewardKey) &&
       (settings.treatPerCheckIn ||
@@ -60,13 +60,15 @@ export function createHabitEditor({ readState, save, say, showDialog, onReward }
     say(reward ? 'Check-in saved. Treat earned!' : 'Check-in saved.');
   }
   function logDialog(id, date, original, live) {
-    const habit = readState().habits[id];
+    const state = readState();
+    const habit = state.habits[id];
     const row = original;
     const type = row?.valueType ?? habit.type;
     let inputs = '';
     if (type === 'clock') {
-      inputs = '<label>Time<select required name="value">' + clockTimeOptions(row?.value, 'Select a time') + '</select></label>';
-      if (settingsAt(readState(), id, periodKey(habit, date)).deadline >= '12:00') {
+      const { deadline } = settingsAt(state, id, periodKey(habit, date));
+      inputs = '<label>Time<select required name="value">' + clockTimeOptions(row?.value ?? deadline, 'Select a time') + '</select></label>';
+      if (deadline >= '12:00') {
         inputs += '<p>For a time after midnight, use the date of the evening before.</p>';
       }
     }
