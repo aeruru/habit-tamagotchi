@@ -480,6 +480,7 @@ document.addEventListener('click', event => {
       case 'check-in-category': selectCheckInCategory(target.dataset.category); break;
       case 'quick': log(id, date, { value: 1 }, undefined, true); break;
       case 'log': logDialog(id, date, undefined, true); break;
+      case 'log-weekday': logDialog(id, target.dataset.date, undefined, false); break;
       case 'backfill': logDialog(id, selectedHistoryDate(), undefined, false); break;
       case 'edit': if (record) logDialog(record.habit, record.date, record, false); break;
       case 'history-day': chooseHistoryDay(target.dataset.date, target.closest('.trend-row'), target.dataset.detailDay); break;

@@ -170,12 +170,13 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
   function hut(level) {
     if (!housingSprite.naturalWidth) return;
     const [sx, sy, width, height] = housingFrames[level - 1];
-    const scale = Math.min(225 / width, 185 / height);
+    const scale = Math.min(270 / width, 220 / height);
     const drawnWidth = width * scale;
     const drawnHeight = height * scale;
-    oval(232, 362, drawnWidth * 0.46, 8, '#62503b52');
+    const anchorX = 224;
+    oval(anchorX, 362, drawnWidth * 0.46, 8, '#62503b52');
     ctx.drawImage(housingSprite, sx, sy, width, height,
-      232 - drawnWidth / 2, 365 - drawnHeight, drawnWidth, drawnHeight);
+      anchorX - drawnWidth / 2, 365 - drawnHeight, drawnWidth, drawnHeight);
   }
 
   function drawPet(state, art, sprite, walkSprite, time, pose, eating, rewardAge) {

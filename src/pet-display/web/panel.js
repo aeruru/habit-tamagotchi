@@ -14,7 +14,7 @@ export function scatterTreats(ids) {
     slots = [];
     for (let y = 330; y <= 428; y += spacing) {
       for (let x = size / 2 + 6; x + size / 2 <= 714; x += spacing) {
-        const clearOfHut = y - size >= 373 || x + size / 2 <= 130 || x - size / 2 >= 361;
+        const clearOfHut = y - size >= 373 || x + size / 2 <= 85 || x - size / 2 >= 363;
         const clearOfPet = y - size >= 374 || x + size / 2 <= 328 || x - size / 2 >= 486;
         if (clearOfHut && clearOfPet) slots.push([x, y]);
       }

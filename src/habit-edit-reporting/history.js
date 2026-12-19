@@ -2,6 +2,13 @@ import { checkInDate, goalRubric, habitCategories, isScheduled, outcome, periodK
 import { esc, labelDate, selected, today, valueDisplay } from './format.js';
 
 const outcomeLabels = { met: 'Goal met', almost: 'Almost met', miss: 'Below goal', open: 'In progress', skip: 'Skipped', inactive: 'Logging only or disabled' };
+const checkInTime = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+
+function loggedTime(row) {
+  const timestamp = new Date(row.checkedInAt ?? row.updated);
+  if (row.skip || !Number.isFinite(+timestamp)) return '';
+  return (row.checkedInAt ? ' · Logged ' : ' · Last updated ') + esc(checkInTime.format(timestamp));
+}
 
 export function categoryFilter(id, category) {
   return '<label>Category<select id="' + id + '">' +
@@ -38,7 +45,7 @@ export function renderHistory(main, state, visibleCount = historyPageSize, categ
   main.innerHTML = '<header class="intro"><h1>History<span>.</span></h1>' + categoryFilter('history-category', category) + '</header>' +
     '<section class="panel padded history-list"><h2>Recent check-ins</h2>' +
     (recent.length ? recent.slice(0, visibleCount).map(row =>
-      '<article><div><strong>' + esc(state.habits[row.habit].name) + '</strong><p>' + labelDate(row.date) + ' · ' + esc(valueDisplay(row)) +
+      '<article><div><strong>' + esc(state.habits[row.habit].name) + '</strong><p>' + labelDate(row.date) + ' · ' + esc(valueDisplay(row)) + loggedTime(row) +
       '</p>' + (row.note ? '<p class="check-in-note">' + esc(row.note) + '</p>' : '') + '</div>' + (row.skip ? '' : '<button class="link" data-action="edit" data-id="' + esc(row.id) + '">Edit</button>') +
       '<button class="link muted" data-action="remove" data-id="' + esc(row.id) + '">Remove</button></article>'
     ).join('') : '<p>No check-ins yet.</p>') +

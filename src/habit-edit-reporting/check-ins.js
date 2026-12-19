@@ -1,4 +1,4 @@
-import { checkInDate, clockOrder, effects, goalRubric, habitCategories, isScheduled, measure, outcome, periodKey, progression, qualifyingCount, rowsFor, settingsAt } from '../habit-engine/index.js';
+import { checkInDate, clockOrder, effects, goalRubric, habitCategories, isScheduled, localDate, measure, outcome, periodKey, progression, qualifyingCount, rowsFor, settingsAt, shift } from '../habit-engine/index.js';
 import { esc, today } from './format.js';
 
 function dailyProgress(count, target) {
@@ -34,7 +34,16 @@ export function renderCheckIns(container, state, category = 'health') {
     const currentDate = today();
     const date = checkInDate(habit, currentDate);
     const settings = settingsAt(state, id, periodKey(habit, date));
-    if (!settings.enabled || !isScheduled(settings, date)) return '';
+    if (!settings.enabled) return '';
+    const day = localDate(currentDate).getDay();
+    if (habit.period === 'day' && settings.schedule === 'weekdays' && (day === 0 || day === 6)) {
+      const friday = shift(currentDate, day === 0 ? -2 : -1);
+      return '<article class="habit panel"><span class="habit-icon" aria-hidden="true">' + esc(habit.icon) +
+        '</span><div class="habit-copy"><h3>' + esc(habit.name) + '</h3><p>Weekdays only</p></div>' +
+        '<div class="habit-actions"><button type="button" class="soft" data-action="log-weekday" data-habit="' + esc(id) +
+        '" data-date="' + friday + '">Log manually</button></div></article>';
+    }
+    if (!isScheduled(settings, date)) return '';
     const rows = rowsFor(state, id, date);
     const skip = rows.find(row => row.skip);
     const logged = measure(rows);

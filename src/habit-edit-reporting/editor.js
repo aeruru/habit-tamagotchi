@@ -49,8 +49,10 @@ export function createHabitEditor({ readState, save, say, showDialog, onReward }
       throw new Error('Choose a time in 5-minute increments.');
     }
     const valueUnit = original?.valueUnit ?? (type === 'number' ? habit.unit ?? valueUnits[type] : valueUnits[type]);
+    const updated = new Date().toISOString();
     const row = { id: original?.id ?? crypto.randomUUID(), habit: id, date,
-      ...values, valueType: type, valueUnit, note, skip: false, updated: new Date().toISOString() };
+      ...values, valueType: type, valueUnit, note, skip: false,
+      checkedInAt: original ? original.checkedInAt : updated, updated };
     const rewardKey = settings.treatPerCheckIn ? 'check-in:' + row.id : id + ':' + periodKey(habit, date);
     const reward = live && isScheduled(settings, date) && !original && settings.treat && !state.rewards.has(rewardKey) &&
       (settings.treatPerCheckIn ||
