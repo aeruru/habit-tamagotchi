@@ -29,40 +29,23 @@ const housingFrames = [
   [52, 509, 446, 391], [517, 501, 491, 406], [1027, 481, 552, 428],
 ];
 let housingSprite;
-const animal = { x: 407, y: 366, food: [79, 1], scale: 0.36 };
-// Source rectangles exclude the pose labels. The last value anchors the body horizontally.
-const pigFrames = {
-  idle: [63, 78, 387, 289, 193],
-  blink: [484, 78, 381, 288, 190],
-  yawn: [898, 75, 391, 292, 189],
-  chew: [1319, 83, 408, 285, 196],
-  happy: [71, 478, 397, 291, 188],
-  sleep: [485, 513, 366, 259, 183],
-  excited: [900, 461, 403, 308, 193],
-  tired: [1320, 546, 412, 223, 187],
-};
-const walkFrameStarts = [37, 399, 748, 1100, 1456, 1812];
-const hedgehogFrames = {
-  idle: [193, 123, 176, 153, 88],
-  blink: [381, 119, 176, 157, 88],
-  happy: [565, 119, 175, 157, 87],
-  chew: [753, 120, 177, 156, 87],
-  yawn: [941, 94, 175, 182, 87],
-  excited: [1125, 100, 181, 176, 87],
-  sleep: [1317, 103, 189, 173, 92],
-  tired: [1062, 708, 210, 157, 92],
-};
+const animal = { x: 407, y: 366, food: [79, 1] };
+const petCell = { width: 448, height: 320, anchorX: 216, anchorY: 310 };
+const walkFrameCount = 6;
 const pets = {
-  pig: { frames: pigFrames, file: 'pig-sprites.png', walkFile: 'pig-walk.png',
-    walkStarts: walkFrameStarts, walkBounds: [211, 348, 280], scale: animal.scale, walkScale: 0.40 },
-  hedgehog: { frames: hedgehogFrames, file: 'hedgehog-sprites.png', walkFile: 'hedgehog-sprites.png',
-    walkStarts: [208, 424, 641, 859, 1077, 1295], walkBounds: [415, 202, 162], scale: 0.66, walkScale: 0.61 },
+  pig: { file: 'pig-sprites.png', scale: 0.36, walkScale: 0.40,
+    activities: { file: 'pig-activities.png', scale: 0.54, anchorsX: [163, 155, 143, 139], groundY: [274, 274, 243, 257] } },
+  hedgehog: { file: 'hedgehog-sprites.png', scale: 0.66, walkScale: 0.61,
+    activities: { file: 'hedgehog-activities.png', scale: 0.50, anchorsX: [157, 154, 147, 148], groundY: [289, 280, 256, 271] } },
 };
 export const petNames = { pig: 'Pig', hedgehog: 'Hedgehog' };
 const walkFrameMs = 125;
-const walkDuration = walkFrameStarts.length * walkFrameMs * 5;
+const walkDuration = walkFrameCount * walkFrameMs * 5;
 const restDuration = 1800;
 const walkDistance = 100;
+const moodRestMs = [42000, 30000, 22000, 14000, 9000, 5000, 2500];
+const activityRows = { sniff: 0, hop: 1, stretch: 2, splash: 3 };
+const activityFrameMs = 220;
 
 function walkPose(time) {
   const legDuration = restDuration + walkDuration;
@@ -72,22 +55,20 @@ function walkPose(time) {
   return {
     x: animal.x + walkDistance * (returning ? 1 - progress : progress),
     facing: returning ? -1 : 1,
-    frame: elapsed < 0 ? undefined : Math.floor(elapsed / walkFrameMs) % walkFrameStarts.length,
+    frame: elapsed < 0 ? undefined : Math.floor(elapsed / walkFrameMs) % walkFrameCount,
   };
 }
 
 function petPose({ mood, night }, time, rewardAge) {
   if (rewardAge !== undefined) {
-    if (!time) return 'chew';
-    if (rewardAge < 400) return 'excited';
-    return Math.floor(rewardAge / 180) % 2 ? 'chew' : 'happy';
+    if (!time) return [2, 1];
+    if (rewardAge < 400) return [6, 0];
+    return Math.floor(rewardAge / 180) % 2 ? [2, 1] : [5, 0];
   }
-  if (night && mood <= 2) return 'sleep';
-  if (mood < 4 && time % 6900 > 5720) return 'yawn';
-  if (mood < 4) return 'tired';
-  if (time % 4300 > 4135) return 'blink';
-  if (mood >= 7) return 'excited';
-  return mood >= 6 ? 'happy' : 'idle';
+  if (night && mood <= 2) return [3, 1];
+  if (mood < 4 && time % 6900 > 5720) return [1, 1];
+  if (mood >= 4 && time % 4300 > 4135) return [0, 1];
+  return [mood - 1, 0];
 }
 
 const petSprites = new Map();
@@ -120,6 +101,9 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
   const observer = new IntersectionObserver(([entry]) => { inView = entry.isIntersecting; });
   observer.observe(canvas);
   let walkTime = 0;
+  let activity;
+  let wasSleeping = false;
+  let activityPet;
   let previousFrame;
   const oval = (x, y, rx, ry, color) => {
     ctx.fillStyle = color;
@@ -174,33 +158,42 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
     const drawnWidth = width * scale;
     const drawnHeight = height * scale;
     const anchorX = 224;
-    oval(anchorX, 362, drawnWidth * 0.46, 8, '#62503b52');
+    const groundY = 377;
+    oval(anchorX, groundY - 3, drawnWidth * 0.46, 8, '#62503b52');
     ctx.drawImage(housingSprite, sx, sy, width, height,
-      anchorX - drawnWidth / 2, 365 - drawnHeight, drawnWidth, drawnHeight);
+      anchorX - drawnWidth / 2, groundY - drawnHeight, drawnWidth, drawnHeight);
   }
 
-  function drawPet(state, art, sprite, walkSprite, time, pose, eating, rewardAge) {
+  function drawPet(state, art, sprite, time, pose, eating, rewardAge) {
     if (!sprite.naturalWidth) return;
     const { x, y = animal.y, facing, frame } = pose;
-    const { scale, walkScale } = art;
+    const walking = frame !== undefined;
+    const [column, row] = walking ? [frame, 2] : petPose(state, time, rewardAge);
+    const { width, height, anchorX, anchorY } = petCell;
+    const scale = walking ? art.walkScale : art.scale;
+    const phase = time / (state.mood < 4 ? 560 : 380);
+    const verticalScale = walking ? scale : scale * (1 + Math.sin(phase) * 0.01);
     ctx.save();
     ctx.translate(x, y);
     ctx.scale(facing, 1);
-    if (walkSprite.naturalWidth && frame !== undefined) {
-      // The supplied walk frames include their own contact shadows.
-      const [top, width, height] = art.walkBounds;
-      ctx.drawImage(walkSprite, art.walkStarts[frame], top, width, height,
-        -width * walkScale / 2, -height * walkScale, width * walkScale, height * walkScale);
-      ctx.restore();
-      return;
-    }
-    const phase = time / (state.mood < 4 ? 560 : 380);
-    const [sx, sy, width, height, anchor] = art.frames[petPose(state, time, rewardAge)];
-    const heightOnCanvas = height * scale * (1 + Math.sin(phase) * 0.01);
-    if (state.pet !== 'hedgehog') oval(0, -2, 47, 6, '#62503b52');
-    ctx.drawImage(sprite, sx, sy, width, height,
-      -anchor * scale, -heightOnCanvas, width * scale, heightOnCanvas);
+    if (!walking && state.pet === 'pig') oval(0, -2, 47, 6, '#62503b52');
+    ctx.drawImage(sprite, column * width, row * height, width, height,
+      -anchorX * scale, -anchorY * verticalScale, width * scale, height * verticalScale);
     if (eating) food(...animal.food, eating);
+    ctx.restore();
+  }
+
+  function drawActivity(sprite, art, pose, activity) {
+    const row = activityRows[activity.name];
+    const column = Math.floor(activity.age / activityFrameMs);
+    const width = Math.floor(sprite.naturalWidth / 4);
+    const height = Math.floor(sprite.naturalHeight / 4);
+    const { scale, anchorsX, groundY } = art;
+    ctx.save();
+    ctx.translate(pose.x, animal.y);
+    ctx.scale(pose.facing, 1);
+    ctx.drawImage(sprite, column * width, row * height, width, height,
+      -anchorsX[column] * scale, -groundY[row] * scale, width * scale, height * scale);
     ctx.restore();
   }
   function food(x, y, { index, sprite }, size = 56) {
@@ -225,11 +218,18 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
     const t = reduced.matches ? 0 : time;
     const state = readState();
     const art = pets[state.pet] ?? pets.pig;
-    for (const file of [art.file, art.walkFile]) {
-      if (!petSprites.has(file)) petSprites.set(file, loadSprite('pet/' + file));
-    }
+    if (!petSprites.has(art.file)) petSprites.set(art.file, loadSprite('pet/' + art.file));
     const sprite = petSprites.get(art.file);
-    const walkSprite = petSprites.get(art.walkFile);
+    const activityArt = art.activities;
+    if (activityArt && !petSprites.has(activityArt.file)) {
+      petSprites.set(activityArt.file, loadSprite('pet/' + activityArt.file));
+    }
+    const activitySprite = activityArt && petSprites.get(activityArt.file);
+    if (activityPet !== state.pet) {
+      activityPet = state.pet;
+      activity = undefined;
+      wasSleeping = false;
+    }
     // Refresh the queue for this profile and date before choosing an animation.
     let groundTreats = feeding.ground(state);
     if (reward?.earned && reward.earned !== feeding.nextEarned()) {
@@ -270,6 +270,11 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
     let eating = reward?.start !== undefined ? reward : undefined;
     let rewardAge = eating ? time - eating.start : undefined;
     let pose = walkPose(walkTime);
+    const sleeping = state.night && state.mood <= 2;
+    const canRoam = !reduced.matches && !sleeping && !reward && !meal;
+    if (!canRoam) activity = undefined;
+    if (canRoam && wasSleeping && activitySprite?.naturalWidth) activity = { name: 'stretch', age: 0 };
+    wasSleeping = sleeping;
     if (meal) {
       meal.age += elapsed;
       if (meal.age < meal.travel) {
@@ -277,7 +282,7 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
         pose = { x: meal.x + (meal.destination - meal.x) * progress,
           y: animal.y + (meal.treat.y - animal.y) * progress,
           facing: meal.destination < meal.x ? -1 : 1,
-          frame: Math.floor(meal.age / walkFrameMs) % walkFrameStarts.length };
+          frame: Math.floor(meal.age / walkFrameMs) % walkFrameCount };
       } else {
         rewardAge = meal.age - meal.travel;
         if (!meal.eating && rewardAge < 3200) {
@@ -290,7 +295,7 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
           pose = { x: meal.destination + (meal.x - meal.destination) * progress,
             y: meal.treat.y + (animal.y - meal.treat.y) * progress,
             facing: meal.x < meal.destination ? -1 : 1,
-            frame: progress < 1 ? Math.floor(meal.age / walkFrameMs) % walkFrameStarts.length : undefined };
+            frame: progress < 1 ? Math.floor(meal.age / walkFrameMs) % walkFrameCount : undefined };
           rewardAge = undefined;
           if (meal.eating) {
             meal.eating = false;
@@ -299,23 +304,37 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
           if (progress === 1) meal = undefined;
         }
       }
-    } else if (!reduced.matches && !eating && state.mood >= 4 && state.weather >= 4) {
-      walkTime += elapsed;
-      pose = walkPose(walkTime);
+    } else if (canRoam) {
+      if (activity) {
+        activity.age += elapsed;
+        if (activity.age >= 4 * activityFrameMs) activity = undefined;
+      } else {
+        const legDuration = restDuration + walkDuration;
+        const leg = Math.floor(walkTime / legDuration);
+        const phase = walkTime % legDuration;
+        const pace = phase < restDuration ? restDuration / moodRestMs[state.mood - 1] : 1;
+        walkTime += elapsed * pace;
+        if (activitySprite?.naturalWidth && phase < restDuration * 0.75 && phase + elapsed * pace >= restDuration * 0.75) {
+          const name = leg % 2 === 0 ? 'sniff' : (state.weather <= 3 ? 'splash' : 'hop');
+          activity = { name, age: 0 };
+        }
+        pose = walkPose(walkTime);
+      }
     } else {
       pose.frame = undefined;
     }
     landscape(state);
-    hut(state.hut);
-    for (const treat of groundTreats) {
-      food(treat.x, treat.y, { ...treat, sprite: treatSprite(treat.index) }, treat.size);
-    }
-    drawPet(state, art, sprite, walkSprite, t, pose, eating, rewardAge);
     const overlayFile = weatherOverlayFile(state.weather, state.night);
     if (overlayFile) {
       const overlay = weatherSprite(overlayFile);
       if (overlay.naturalWidth) ctx.drawImage(overlay, 0, 0, canvas.width, canvas.height);
     }
+    hut(state.hut);
+    for (const treat of groundTreats) {
+      food(treat.x, treat.y, { ...treat, sprite: treatSprite(treat.index) }, treat.size);
+    }
+    if (activity) drawActivity(activitySprite, activityArt, pose, activity);
+    else drawPet(state, art, sprite, t, pose, eating, rewardAge);
     if (state.weather === 1 || state.weather === 2) {
       const rain = weatherSprite('weather-level' + (state.weather - 1) + '-rain-animation.png');
       ctx.save();
@@ -334,9 +353,4 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
     requestAnimationFrame(draw);
   }
   requestAnimationFrame(draw);
-  return index => {
-    if (feeding.nextEarned()) return;
-    meal = undefined;
-    reward = { index, sprite: treatSprite(index) };
-  };
 }

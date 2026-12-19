@@ -429,8 +429,8 @@ function render() {
     else a.removeAttribute('aria-current');
   });
   if (!checkInsAvailable()) {
-    const title = { '#home': 'Today', '#history': 'History', '#trends': 'Trends', '#settings': 'Settings' }[page];
-    main.innerHTML = '<header class="intro"><h1>' + title + '<span>.</span></h1></header>' +
+    const title = { '#home': esc(labelDate(today())), '#history': 'History', '#trends': 'Trends', '#settings': 'Settings' }[page];
+    main.innerHTML = '<header class="intro"><h1>' + title + (page === '#home' ? '' : '<span>.</span>') + '</h1></header>' +
       connectPrompt('Connect Google to use Habit Tamagotchi.');
   } else if (page === '#history') renderHistory(main, state, visibleHistoryCount, historyCategory);
   else if (page === '#trends') {
@@ -521,7 +521,6 @@ document.addEventListener('click', event => {
         main.querySelector('[data-action="lighting-preview"][data-mode="' + mode + '"]')?.focus({ preventScroll: true });
         break;
       }
-      case 'preview': pet.play(0); break;
       case 'undo':
         if (undo) {
           save(undo);

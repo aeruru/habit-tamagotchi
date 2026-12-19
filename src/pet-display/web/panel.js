@@ -14,7 +14,7 @@ export function scatterTreats(ids) {
     slots = [];
     for (let y = 330; y <= 428; y += spacing) {
       for (let x = size / 2 + 6; x + size / 2 <= 714; x += spacing) {
-        const clearOfHut = y - size >= 373 || x + size / 2 <= 85 || x - size / 2 >= 363;
+        const clearOfHut = y - size >= 385 || x + size / 2 <= 85 || x - size / 2 >= 363;
         const clearOfPet = y - size >= 374 || x + size / 2 <= 328 || x - size / 2 >= 486;
         if (clearOfHut && clearOfPet) slots.push([x, y]);
       }
@@ -39,7 +39,6 @@ export function scatterTreats(ids) {
 
 export function createPetPanel(main, readScene) {
   let rewardName;
-  let rewardAnimation;
   let treatScope;
   let visibleTime = 0;
   let rewardDates;
@@ -82,12 +81,13 @@ export function createPetPanel(main, readScene) {
 
   function render(previousCanvas) {
     const scene = readScene();
-    main.querySelector('#weather').textContent = (scene.night ? '☾ ' : '☀ ') + weatherNames[scene.weather - 1];
+    main.querySelector('#pet-name').textContent = scene.pet === 'hedgehog' ? 'Hoggy' : 'Aerry';
     main.querySelector('#pet-state').textContent = rewardName || moodText(scene);
     if (previousCanvas) main.querySelector('canvas').replaceWith(previousCanvas);
     main.querySelector('canvas').setAttribute('aria-label',
-      'An animated ' + (scene.pet === 'hedgehog' ? 'hedgehog' : 'piglet') + ' beside its hut in a meadow');
-    if (!previousCanvas) rewardAnimation = mountScene(main.querySelector('canvas'), readScene, feeding, announceTreat, () => {
+      'An animated ' + (scene.pet === 'hedgehog' ? 'hedgehog' : 'piglet') + ' beside its hut in a meadow. ' +
+      weatherNames[scene.weather - 1] + (scene.night ? ' at night.' : ' during the day.'));
+    if (!previousCanvas) mountScene(main.querySelector('canvas'), readScene, feeding, announceTreat, () => {
       rewardName = '';
       const status = main.querySelector('#pet-state');
       if (status) status.textContent = moodText(readScene());
@@ -101,14 +101,10 @@ export function createPetPanel(main, readScene) {
     status.textContent = rewardName;
   }
 
-  function play(index) {
-    rewardAnimation?.(index);
-  }
-
   function playEarned(id) {
     const treat = readTreats(readScene()).find(treat => treat.id === id);
     if (treat) earnedQueue.push(treat);
   }
 
-  return { render, play, playEarned, reset() { rewardName = ''; } };
+  return { render, playEarned, reset() { rewardName = ''; } };
 }

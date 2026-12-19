@@ -2,6 +2,22 @@
 
 A local-first habit tracker with an animated piglet, editable history, and optional Google Sheets sync. The v1 requirements live in [the design spec](design/habit-pet-design-spec.md).
 
+## Generate a sprite sheet for another pet
+
+Put the transparent PNG in `src/pet-display/web/assets/pet/`. The renderer uses a 3,136 × 960 px sheet with seven columns and three rows. Each cell is 448 × 320 px. The body center and ground contact point are at x = 216 and y = 310 within each cell.
+
+> Create an original cozy storybook pet sprite sheet for **[animal]**, facing right in a consistent three-quarter view. Use a transparent 3,136 × 960 px canvas with seven columns and three rows of 448 × 320 px cells. Keep the same proportions, lighting, and scale across frames. In each cell, center the body at x = 216 and align feet or the sleeping body to y = 310. Leave padding around the silhouette. Keep scenery, text, grid lines, and watermarks out of the sheet.
+>
+> Row 1, left to right, contains seven standing moods from 1 (very tired) through 7 (excited). Row 2 contains blink, yawn, chew, and sleep in that order, followed by three empty transparent cells. Row 3 contains six evenly spaced frames of a loopable walking cycle, followed by one empty transparent cell. Use the same ground contact point in every frame.
+
+If the generator produces an uneven grid, align the frames to the cell boundaries and anchor before adding the PNG. Register a new pet and its display scale in `src/pet-display/web/scene.js` when integrating it into the app.
+
+Generate a second transparent PNG for the pet’s optional activity animations. Register its filename, scale, and alignment alongside the main sprite sheet.
+
+> Using the same pet as the character reference, create a square transparent sprite sheet with four columns and four rows. Keep the pet facing right at the same scale and position in each cell. Use a relaxed, neutral face so these actions fit any mood. Leave clear space between frames. Keep text, grid lines, and scenery out of the sheet.
+>
+> Row 1 shows a sniff cycle with a standing pose, lowered nose, sniff, and raised head. Row 2 shows a hop with a crouch, takeoff, airborne apex, and landing. Row 3 shows a wake-up stretch with sleep, eyes opening, front paws stretching, and standing. Row 4 shows a puddle splash with approach, hop, landing with droplets, and settling ripples. The puddle and the hop’s shadow stay at a fixed ground position so the pet’s height reads clearly.
+
 ## Run locally
 
 Use Node.js 22 or later. There are no package dependencies.

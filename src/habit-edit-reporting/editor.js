@@ -1,5 +1,46 @@
-import { checkInNoteLimit, isScheduled, maxCheckInNumber, meals, outcome, periodKey, rowsFor, settingsAt, validCheckInNumber, valueUnits } from '../habit-engine/index.js';
-import { clockTimeOptions, esc, selectableClockTime, selected, today } from './format.js';
+import { checkInNoteLimit, isScheduled, localDate, maxCheckInNumber, meals, outcome, periodKey, rowsFor, settingsAt, shift, validCheckInNumber, valueUnits } from '../habit-engine/index.js';
+import { clockTimeOptions, esc, labelDate, selectableClockTime, selected, today } from './format.js';
+
+const calendarMonth = new Intl.DateTimeFormat(undefined, { month: 'long', year: 'numeric' });
+const isWeekend = date => [0, 6].includes(localDate(date).getDay());
+
+function mountWeekdayCalendar(form, date, maxDate) {
+  if (!form) return;
+  const calendar = form.querySelector('.weekday-calendar');
+  const field = form.elements.namedItem('date');
+  let month = date.slice(0, 7) + '-01';
+  const start = calendar.querySelector('.calendar-month');
+  const grid = calendar.querySelector('.calendar-days');
+  const next = calendar.querySelector('[data-month="next"]');
+  function render() {
+    start.textContent = calendarMonth.format(localDate(month));
+    const first = localDate(month);
+    const offset = (first.getDay() + 6) % 7;
+    grid.innerHTML = ['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+      .map(label => '<span>' + label + '</span>').join('') + '<span></span>'.repeat(offset);
+    for (let day = month; day.slice(0, 7) === month.slice(0, 7); day = shift(day, 1)) {
+      grid.insertAdjacentHTML('beforeend', '<button type="button" data-check-in-date="' + day + '" aria-label="' +
+        esc(labelDate(day)) + '" aria-pressed="' + (day === field.value) + '"' +
+        (isWeekend(day) || day > maxDate ? ' disabled' : '') + '>' + Number(day.slice(-2)) + '</button>');
+    }
+    next.disabled = month.slice(0, 7) >= maxDate.slice(0, 7);
+  }
+  calendar.addEventListener('click', event => {
+    const button = event.target.closest('button');
+    if (!button || button.disabled) return;
+    if (button.dataset.checkInDate) {
+      field.value = button.dataset.checkInDate;
+      grid.querySelector('[aria-pressed="true"]')?.setAttribute('aria-pressed', 'false');
+      button.setAttribute('aria-pressed', 'true');
+    } else if (button.dataset.month) {
+      const adjacent = shift(month, button.dataset.month === 'prev' ? -1 : 32);
+      month = adjacent.slice(0, 7) + '-01';
+      render();
+      if (button.disabled) calendar.querySelector('[data-month="prev"]').focus();
+    }
+  });
+  render();
+}
 
 export function showDialog(editor, title, body, submit, button = 'Save check-in') {
   editor.innerHTML = '<form><h2 id="dialog-title">' + esc(title) + '</h2>' + body +
@@ -43,7 +84,7 @@ export function createHabitEditor({ readState, save, say, showDialog, onReward }
       throw new Error('Enter a whole number within the supported range.');
     }
     if (type === 'number' && !validCheckInNumber(values.value)) {
-      throw new Error('Enter a number from 0 to ' + maxCheckInNumber.toLocaleString() + ' with at most two decimal places, such as 7.55 or 120.');
+      throw new Error('Enter a number from 0 to ' + maxCheckInNumber.toLocaleString() + ' with at most two decimal places.');
     }
     if (type === 'clock' && !selectableClockTime(values.value, original?.value ?? settings.deadline)) {
       throw new Error('Choose a time in 5-minute increments.');
@@ -91,11 +132,22 @@ export function createHabitEditor({ readState, save, say, showDialog, onReward }
         .map((label, i) => '<option value="' + (i + 1) + '" ' + selected(row?.value ?? 3, i + 1) + '>' + label + '</option>').join('') + '</select></label>';
     inputs += '<label>Note (optional)<textarea name="note" rows="3" maxlength="' + checkInNoteLimit + '">' +
       esc(row?.note) + '</textarea></label>';
-    showDialog(habit.name, '<label>Date<input required type="date" name="date" value="' + date + '" max="' + today() + '"></label>' + inputs, form => {
+    const weekdaysOnly = !original && !live && settingsAt(state, id, periodKey(habit, date)).schedule === 'weekdays';
+    const maxDate = today();
+    if (weekdaysOnly) while (isWeekend(date)) date = shift(date, -1);
+    const dateField = weekdaysOnly ?
+      '<fieldset class="weekday-calendar"><legend>Date</legend><input type="hidden" name="date" value="' + date +
+      '"><div class="calendar-header"><button type="button" data-month="prev" aria-label="Previous month">‹</button>' +
+      '<strong class="calendar-month" aria-live="polite"></strong><button type="button" data-month="next" aria-label="Next month">›</button></div>' +
+      '<div class="calendar-days"></div></fieldset>' :
+      '<label>Date<input required type="date" name="date" value="' + date + '" max="' + maxDate + '"></label>';
+    const dialog = showDialog(habit.name, dateField + inputs, form => {
       const chosen = form.get('date');
+      if (weekdaysOnly && (isWeekend(chosen) || chosen > maxDate)) throw new Error('Choose a weekday on or before today.');
       const value = type === 'clock' ? form.get('value') : (type === 'event' ? 1 : Number(form.get('value')));
       log(id, chosen, { value, note: form.get('note'), ...(type === 'rating' && { meal: form.get('meal') }) }, row, live && chosen === date);
     });
+    if (weekdaysOnly) mountWeekdayCalendar(dialog, date, maxDate);
   }
   function skipPeriod(id, date) {
     const habit = readState().habits[id];

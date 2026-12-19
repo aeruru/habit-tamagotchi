@@ -47,7 +47,6 @@ main { padding-block: 40px 24px; }
 .view { position: relative; background: #abc3c7; }
 .scene { overflow: hidden; }
 canvas { display: block; width: 100%; height: auto; }
-.weather { position: absolute; top: 15px; left: 15px; padding: 5px 11px; color: var(--ink); background: #fdfdf0ed; font-size: .89rem; font-weight: 700; border-radius: 99px; }
 .scene-footer { padding: 17px 20px; display: flex; justify-content: space-between; align-items: center; gap: 10px; }
 .scene-footer p { font-size: .91rem; }
 .checkins-heading, .section-head { display: flex; justify-content: space-between; align-items: center; gap: 12px; margin-bottom: 12px; }
@@ -200,6 +199,12 @@ dialog:has(.habit-editor-fields) .dialog-actions { margin-top: 12px; }
 .value-chart .value-trend { fill: none; stroke: #518b62; stroke-width: 2; }
 .value-chart circle { fill: var(--green); stroke: var(--white); stroke-width: 1.1; }
 .value-chart .value-point-selected { fill: #b46830; stroke: var(--ink); stroke-width: 2; }
+.calendar-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
+.calendar-days { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 3px; text-align: center; }
+.calendar-days span { align-self: center; font-size: .75rem; }
+.calendar-days button { min-width: 0; min-height: 32px; padding: 0; }
+.calendar-days button:disabled { color: #757a76; background: #e8ebe6; cursor: default; }
+.calendar-days button[aria-pressed="true"] { color: var(--white); background: var(--green); }
 .chart-empty { font-size: .94rem; }
 @media (max-width: 760px) {
   .trend-row-charts { grid-template-columns: minmax(0, 1fr); }
