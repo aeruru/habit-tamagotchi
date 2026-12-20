@@ -16,6 +16,7 @@ body { margin: 0; }
 h1, h2, h3, p { margin: 0; }
 h1, h2 { font-family: Georgia, serif; font-weight: 500; }
 h1 { font-size: clamp(2.55rem, 6vw, 4.9rem); letter-spacing: -.065em; line-height: 1.02; }
+#today-date { font-size: clamp(1.85rem, 4vw, 3.2rem); letter-spacing: -.04em; }
 h1 span { color: #9b593e; }
 h2 { font-size: 1.6rem; letter-spacing: -.035em; }
 h3 { font-size: 1rem; line-height: 1.25; }
@@ -40,8 +41,7 @@ main { padding-block: 40px 24px; }
 .intro { display: flex; justify-content: space-between; align-items: end; gap: 15px; margin-bottom: 26px; }
 .trend-filters { display: flex; flex-wrap: wrap; align-items: end; gap: 12px; }
 .trend-filters label + label { margin-top: 0; }
-.intro p:not(.eyebrow) { margin-top: 8px; }
-.eyebrow { color: var(--green); text-transform: uppercase; font-weight: 750; letter-spacing: .13em; font-size: .84rem; margin-bottom: 8px; }
+.intro p { margin-top: 8px; }
 .home-grid { display: grid; grid-template-columns: minmax(0, 1.53fr) minmax(0, 1fr); align-items: start; gap: 24px; }
 .panel { border: 1px solid var(--line); border-radius: 19px; background: var(--white); }
 .view { position: relative; background: #abc3c7; }

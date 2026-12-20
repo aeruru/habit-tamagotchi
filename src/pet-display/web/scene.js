@@ -39,13 +39,14 @@ const pets = {
     activities: { file: 'hedgehog-activities.png', scale: 0.50, anchorsX: [157, 154, 147, 148], groundY: [289, 280, 256, 271] } },
 };
 export const petNames = { pig: 'Pig', hedgehog: 'Hedgehog' };
-const walkFrameMs = 125;
+const walkFrameMs = 165;
 const walkDuration = walkFrameCount * walkFrameMs * 5;
 const restDuration = 1800;
 const walkDistance = 100;
-const moodRestMs = [42000, 30000, 22000, 14000, 9000, 5000, 2500];
+const moodRestMs = [46000, 38000, 31000, 25000, 20000, 15500, 11500];
 const activityRows = { sniff: 0, hop: 1, stretch: 2, splash: 3 };
-const activityFrameMs = 220;
+const activityFrameMs = 340;
+const activityCooldownMs = 15000;
 
 function walkPose(time) {
   const legDuration = restDuration + walkDuration;
@@ -102,6 +103,8 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
   observer.observe(canvas);
   let walkTime = 0;
   let activity;
+  let activityCooldown = 0;
+  let pendingStretch = false;
   let wasSleeping = false;
   let activityPet;
   let previousFrame;
@@ -228,6 +231,7 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
     if (activityPet !== state.pet) {
       activityPet = state.pet;
       activity = undefined;
+      pendingStretch = false;
       wasSleeping = false;
     }
     // Refresh the queue for this profile and date before choosing an animation.
@@ -272,8 +276,15 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
     let pose = walkPose(walkTime);
     const sleeping = state.night && state.mood <= 2;
     const canRoam = !reduced.matches && !sleeping && !reward && !meal;
+    activityCooldown = Math.max(0, activityCooldown - elapsed);
     if (!canRoam) activity = undefined;
-    if (canRoam && wasSleeping && activitySprite?.naturalWidth) activity = { name: 'stretch', age: 0 };
+    if (sleeping || reduced.matches) pendingStretch = false;
+    if (canRoam && wasSleeping) pendingStretch = true;
+    if (canRoam && pendingStretch && !activityCooldown && activitySprite?.naturalWidth) {
+      activity = { name: 'stretch', age: 0 };
+      activityCooldown = activityCooldownMs;
+      pendingStretch = false;
+    }
     wasSleeping = sleeping;
     if (meal) {
       meal.age += elapsed;
@@ -314,9 +325,11 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
         const phase = walkTime % legDuration;
         const pace = phase < restDuration ? restDuration / moodRestMs[state.mood - 1] : 1;
         walkTime += elapsed * pace;
-        if (activitySprite?.naturalWidth && phase < restDuration * 0.75 && phase + elapsed * pace >= restDuration * 0.75) {
+        if (!activityCooldown && activitySprite?.naturalWidth &&
+          phase < restDuration * 0.75 && phase + elapsed * pace >= restDuration * 0.75) {
           const name = leg % 2 === 0 ? 'sniff' : (state.weather <= 3 ? 'splash' : 'hop');
           activity = { name, age: 0 };
+          activityCooldown = activityCooldownMs;
         }
         pose = walkPose(walkTime);
       }
