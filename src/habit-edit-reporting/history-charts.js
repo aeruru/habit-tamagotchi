@@ -324,7 +324,7 @@ export function renderTrends(main, state, weeks, selectedDate, category = 'all',
     const selection = selections.get(id);
     return trendRow(state, id, habit, records, weeks, start, end, trackingStart, selection);
   });
-  main.innerHTML = '<header class="intro"><h1>Trends<span>.</span></h1>' +
+  main.innerHTML = '<header class="intro"><h1>Trends</h1>' +
     '<div class="trend-filters">' + categoryFilter('trend-category', category) + '<label>Range<select id="trend-range">' + trendRanges.map(range =>
       '<option value="' + range + '" ' + selected(range, weeks) + '>' + range + ' weeks</option>'
     ).join('') + '</select></label></div></header>' +

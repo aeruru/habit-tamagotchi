@@ -81,7 +81,6 @@ export function createPetPanel(main, readScene) {
 
   function render(previousCanvas) {
     const scene = readScene();
-    main.querySelector('#pet-name').textContent = scene.pet === 'hedgehog' ? 'Hoggy' : 'Aerry';
     main.querySelector('#pet-state').textContent = rewardName || moodText(scene);
     if (previousCanvas) main.querySelector('canvas').replaceWith(previousCanvas);
     main.querySelector('canvas').setAttribute('aria-label',

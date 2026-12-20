@@ -47,6 +47,7 @@ const moodRestMs = [46000, 38000, 31000, 25000, 20000, 15500, 11500];
 const activityRows = { sniff: 0, hop: 1, stretch: 2, splash: 3 };
 const activityFrameMs = 340;
 const activityCooldownMs = 15000;
+const puddleDurationMs = 6500;
 
 function walkPose(time) {
   const legDuration = restDuration + walkDuration;
@@ -103,6 +104,7 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
   observer.observe(canvas);
   let walkTime = 0;
   let activity;
+  let puddle;
   let activityCooldown = 0;
   let pendingStretch = false;
   let wasSleeping = false;
@@ -259,6 +261,10 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
     }
     const elapsed = !document.hidden && inView && previousFrame !== undefined ? Math.min(time - previousFrame, 100) : 0;
     previousFrame = time;
+    if (puddle) {
+      puddle.remaining -= elapsed;
+      if (puddle.remaining <= 0) puddle = undefined;
+    }
     if (meal && (meal.scope !== state.treatScope || !groundTreats.some(treat => treat.id === meal.treat.id))) {
       if (meal.age >= meal.travel) onFinish();
       meal = undefined;
@@ -318,7 +324,12 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
     } else if (canRoam) {
       if (activity) {
         activity.age += elapsed;
-        if (activity.age >= 4 * activityFrameMs) activity = undefined;
+        if (activity.age >= 4 * activityFrameMs) {
+          if (activity.name === 'splash') {
+            puddle = { x: pose.x + pose.facing * 5, remaining: puddleDurationMs };
+          }
+          activity = undefined;
+        }
       } else {
         const legDuration = restDuration + walkDuration;
         const leg = Math.floor(walkTime / legDuration);
@@ -343,6 +354,14 @@ export function mountScene(canvas, readState, feeding, onEat, onFinish) {
       if (overlay.naturalWidth) ctx.drawImage(overlay, 0, 0, canvas.width, canvas.height);
     }
     hut(state.hut);
+    if (puddle) {
+      ctx.save();
+      ctx.globalAlpha = Math.min(1, puddle.remaining / 1500);
+      oval(puddle.x, animal.y - 3, 54, 10, '#537f93');
+      oval(puddle.x, animal.y - 5, 50, 7, '#78b3ce');
+      oval(puddle.x - 8, animal.y - 6, 27, 2, '#9fc9db');
+      ctx.restore();
+    }
     for (const treat of groundTreats) {
       food(treat.x, treat.y, { ...treat, sprite: treatSprite(treat.index) }, treat.size);
     }

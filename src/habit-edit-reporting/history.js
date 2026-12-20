@@ -42,7 +42,7 @@ export const historyPageSize = 25;
 export function renderHistory(main, state, visibleCount = historyPageSize, category = 'all') {
   const recent = state.records.filter(row => category === 'all' || state.habits[row.habit].category === category)
     .sort((a, b) => b.date.localeCompare(a.date) || b.updated.localeCompare(a.updated));
-  main.innerHTML = '<header class="intro"><h1>History<span>.</span></h1>' + categoryFilter('history-category', category) + '</header>' +
+  main.innerHTML = '<header class="intro"><h1>History</h1>' + categoryFilter('history-category', category) + '</header>' +
     '<section class="panel padded history-list"><h2>Recent check-ins</h2>' +
     (recent.length ? recent.slice(0, visibleCount).map(row =>
       '<article><div><strong>' + esc(state.habits[row.habit].name) + '</strong><p>' + labelDate(row.date) + ' · ' + esc(valueDisplay(row)) + loggedTime(row) +

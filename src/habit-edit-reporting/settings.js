@@ -15,7 +15,7 @@ function scheduleFor(habit, settings) {
 
 export function renderSettings(main, state, connected, email, pet = 'pig', category = 'health') {
   const habitEntries = Object.entries(state.habits);
-  main.innerHTML = '<header class="intro"><div><h1>Settings<span>.</span></h1></div></header>' +
+  main.innerHTML = '<header class="intro"><div><h1>Settings</h1></div></header>' +
     '<section class="panel padded"><h2>Google Sheets</h2><p>' + (connected ? 'Connected as ' + esc(email) :
       email ? 'Reconnect to sync the profile for ' + esc(email) + '.' : 'Connect a Google account to create a dedicated spreadsheet and sync an account profile.') + '</p>' +
     (connected ? '' : '<button class="soft" data-action="google">' + (email ? 'Reconnect Google' : 'Connect Google') + '</button> ') +
