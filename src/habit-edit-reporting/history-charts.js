@@ -216,7 +216,7 @@ function smoothTrend(points) {
   });
 }
 
-function valueChart(unit, points, firstDate, lastDate, isSelected) {
+function valueChart(unit, points, firstDate, lastDate, isSelected, goal) {
   const width = 720;
   const left = 64;
   const right = 694;
@@ -229,6 +229,7 @@ function valueChart(unit, points, firstDate, lastDate, isSelected) {
   const positions = points.map(point => ({ ...point, x: daysFromStart(point.date) }));
   const trend = smoothTrend(positions);
   const values = positions.map(point => point.value);
+  if (goal !== undefined) values.push(goal);
   const min = Math.min(...values);
   const max = Math.max(...values);
   const padding = min === max ? (unit === 'Clock time' ? 30 : Math.max(0.5, Math.abs(min) * 0.1)) : (max - min) * 0.08;
@@ -252,6 +253,9 @@ function valueChart(unit, points, firstDate, lastDate, isSelected) {
     path += ' L ' + curve.at(-1).join(' ');
   }
   const line = path ? '<path class="value-trend" d="' + path + '"/>' : '';
+  const goalLabel = goal === undefined ? '' : 'Goal ' + axisValue(unit, goal);
+  const goalLine = goalLabel ? '<line class="value-goal" x1="' + left + '" x2="' + right +
+    '" y1="' + y(goal) + '" y2="' + y(goal) + '"/>' : '';
   const dots = positions.map(point => {
     const active = isSelected(point.date);
     return '<circle cx="' + x(point.x) + '" cy="' + y(point.value) +
@@ -261,10 +265,12 @@ function valueChart(unit, points, firstDate, lastDate, isSelected) {
   const dates = '<text x="' + left + '" y="181">' + esc(axisDate.format(start)) + '</text><text x="' + right +
     '" y="181" text-anchor="end">' + esc(axisDate.format(end)) + '</text>';
   return '<figure class="value-chart"><figcaption>' + esc(unit === 'number' || unit === 'integer' ? 'Recorded value' : unit) +
-    (path ? '<span class="value-trend-key">Smoothed trend</span>' : '') + '</figcaption>' +
+    (path ? '<span class="value-trend-key">Smoothed trend</span>' : '') +
+    (goalLabel ? '<span class="value-goal-key">' + esc(goalLabel) + '</span>' : '') + '</figcaption>' +
     '<div class="chart-scroll"><svg viewBox="0 0 ' + width + ' 194" role="img" aria-label="' +
-    esc(unit + ' trend, ' + points.length + ' entries. Latest value ' + points.at(-1).label) + '">' +
-    ticks + line + dots + dates + '</svg></div></figure>';
+    esc(unit + ' trend, ' + points.length + ' entries. Latest value ' + points.at(-1).label +
+      (goalLabel ? '. ' + goalLabel : '')) + '">' +
+    ticks + goalLine + line + dots + dates + '</svg></div></figure>';
 }
 
 function trendRow(state, id, habit, records, weeks, start, end, trackingStart, selection) {
@@ -281,7 +287,8 @@ function trendRow(state, id, habit, records, weeks, start, end, trackingStart, s
     if (!recordsByPeriod.has(date)) recordsByPeriod.set(date, []);
     recordsByPeriod.get(date).push(row);
   }
-  const { deadline } = settingsAt(state, id, periodKey(habit, end));
+  const settings = settingsAt(state, id, periodKey(habit, checkInDate(habit, end)));
+  const { deadline } = settings;
   const status = periodOutcomes(state, id, habit, records, trackingStart, end);
   const countHabit = habit.type === 'count';
   const firstTracked = [trackingStart, records[0]?.date ?? trackingStart].sort()[0];
@@ -289,7 +296,19 @@ function trendRow(state, id, habit, records, weeks, start, end, trackingStart, s
     valueSeries(records.filter(row => row.date >= start), deadline);
   const isSelected = date => Boolean(selection) && (inspectDay && !countHabit ?
     date === selectedDate : periodKey(habit, date) === periodKey(habit, selectedDate));
-  const values = [...series].map(([unit, points]) => valueChart(unit, points, start, end, isSelected)).join('') ||
+  const values = [...series].map(([unit, points]) => {
+    let goal;
+    if (settings.enabled && !settings.loggingOnly) {
+      if (countHabit) goal = settings.goal;
+      else if (habit.type === 'clock' && unit === 'Clock time' && deadline) goal = clockOrder(deadline, deadline);
+      else if (habit.type === 'number' && settings.numberGoal != null) {
+        const goalUnit = habit.unit ?? valueUnits.number;
+        if (goalUnit === unit) goal = settings.numberGoal;
+        else if (goalUnit === 'minutes' && unit === 'hours') goal = settings.numberGoal / 60;
+      }
+    }
+    return valueChart(unit, points, start, end, isSelected, goal);
+  }).join('') ||
     '<p class="chart-empty">No recorded values in this range.</p>';
   const assigned = Object.keys(effects).filter(effect => state.assignments[effect] === id);
   const displayed = assigned.length ? assigned : [...assigned, 'mood'];

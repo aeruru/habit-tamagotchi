@@ -30,6 +30,8 @@ test('daily heatmaps use goal outcomes and value charts retain individual check-
   assert.match(cell(bedtime, dates[6]), /heat-empty.*No check-ins/);
   assert.match(cell(bedtime, today), /heat-open/);
   assert.equal((bedtime.match(/class="value-trend"/g) ?? []).length, 1);
+  assert.match(bedtime, /class="value-goal-key">Goal 23:00</);
+  assert.match(bedtime, /class="value-goal"[^>]+y1="([^"]+)" y2="\1"/);
   assert.equal((bedtime.match(/<circle /g) ?? []).length, 5);
 });
 
@@ -47,6 +49,7 @@ test('weekly habits show days with check-ins above the weekly outcomes', () => {
   assert.match(inspected, /heatmap-summary[^>]+>[^<]+Weekly: Almost goal · 1 occurrence/);
   assert.match(exercise, /heat-open[^>]+Week of [^>]+In progress/);
   assert.match(exercise, /Weekly totals/);
+  assert.match(exercise, /class="value-goal-key">Goal 3</);
   assert.match(exercise, /Check-ins per week trend, 2 entries. Latest value 0 check-ins/);
   assert.match(exercise, /<title>[^<]+ · 2 check-ins<\/title>/);
 });
@@ -85,6 +88,7 @@ test('the smoothed trend curves through unevenly spaced dates', () => {
     valueType: 'number', valueUnit: 'hours',
   }));
   const markup = render(records, 'sleep');
+  assert.doesNotMatch(markup, /class="value-goal"/);
   const [, path] = markup.match(/class="value-trend" d="([^"]+)"/);
   const dots = [...markup.matchAll(/<circle cx="([^"]+)" cy="([^"]+)"/g)].map(match => match.slice(1).map(Number));
   assert.ok(path.startsWith('M ' + dots[0].join(' ')));

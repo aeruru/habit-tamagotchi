@@ -193,10 +193,12 @@ dialog:has(.habit-editor-fields) .dialog-actions { margin-top: 12px; }
 .value-chart:last-child { margin-bottom: 0; }
 .value-chart figcaption { display: flex; flex-wrap: wrap; gap: 6px 16px; color: var(--muted); margin-bottom: 8px; font-size: .9rem; }
 .value-trend-key::before { content: ''; display: inline-block; width: 16px; margin-right: 5px; border-top: 2px solid #518b62; vertical-align: middle; }
+.value-goal-key::before { content: ''; display: inline-block; width: 16px; margin-right: 5px; border-top: 2px dashed #9b593e; vertical-align: middle; }
 .value-chart svg { display: block; width: 100%; min-width: 25rem; max-width: 54rem; }
 .value-chart line { stroke: var(--line); }
 .value-chart text { fill: var(--muted); font-size: 13px; }
 .value-chart .value-trend { fill: none; stroke: #518b62; stroke-width: 2; }
+.value-chart .value-goal { stroke: #9b593e; stroke-width: 2; stroke-dasharray: 6 4; }
 .value-chart circle { fill: var(--green); stroke: var(--white); stroke-width: 1.1; }
 .value-chart .value-point-selected { fill: #b46830; stroke: var(--ink); stroke-width: 2; }
 .calendar-header { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-bottom: 8px; }
