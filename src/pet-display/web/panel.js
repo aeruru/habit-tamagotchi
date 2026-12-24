@@ -24,6 +24,7 @@ export function scatterTreats(ids) {
   } while (true);
 
   const occupied = new Set();
+  const usedTreats = new Set();
   return ids.map(id => {
     let hash = 0;
     for (const character of id) hash = (Math.imul(hash, 31) + character.codePointAt(0)) >>> 0;
@@ -33,7 +34,11 @@ export function scatterTreats(ids) {
     const [x, y] = slots[slot];
     const jitterX = ((hash >>> 8) % 7 - 3) * size / 50;
     const jitterY = ((hash >>> 16) % 7 - 3) * size / 50;
-    return { id, index: hash % treats.length, x: x + jitterX, y: y + jitterY, size };
+    if (usedTreats.size === treats.length) usedTreats.clear();
+    let index = hash % treats.length;
+    while (usedTreats.has(index)) index = (index + 1) % treats.length;
+    usedTreats.add(index);
+    return { id, index, x: x + jitterX, y: y + jitterY, size };
   });
 }
 
