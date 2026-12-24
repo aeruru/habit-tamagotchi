@@ -1,4 +1,4 @@
-import { checkInDate, clockOrder, defaultSettings, effects, isScheduled, localDate, measure, outcome, periodKey, progression, settingsAt, shift, valueUnits } from '../habit-engine/index.js';
+import { checkInDate, clockOrder, defaultSettings, effects, goalRubric, isScheduled, localDate, measure, outcome, periodKey, progression, settingsAt, shift, valueUnits } from '../habit-engine/index.js';
 import { esc, labelDate, selected, today, valueDisplay } from './format.js';
 import { categoryFilter, renderPeriodOutcomes } from './history.js';
 
@@ -216,7 +216,7 @@ function smoothTrend(points) {
   });
 }
 
-function valueChart(unit, points, firstDate, lastDate, isSelected, goal) {
+function valueChart(unit, points, firstDate, lastDate, isSelected, goal, almost) {
   const width = 720;
   const left = 64;
   const right = 694;
@@ -230,6 +230,7 @@ function valueChart(unit, points, firstDate, lastDate, isSelected, goal) {
   const trend = smoothTrend(positions);
   const values = positions.map(point => point.value);
   if (goal !== undefined) values.push(goal);
+  if (almost !== undefined) values.push(almost);
   const min = Math.min(...values);
   const max = Math.max(...values);
   const padding = min === max ? (unit === 'Clock time' ? 30 : Math.max(0.5, Math.abs(min) * 0.1)) : (max - min) * 0.08;
@@ -256,6 +257,12 @@ function valueChart(unit, points, firstDate, lastDate, isSelected, goal) {
   const goalLabel = goal === undefined ? '' : 'Goal ' + axisValue(unit, goal);
   const goalLine = goalLabel ? '<line class="value-goal" x1="' + left + '" x2="' + right +
     '" y1="' + y(goal) + '" y2="' + y(goal) + '"/>' : '';
+  const almostLabel = almost === undefined ? '' : 'Almost goal ' + axisValue(unit, almost);
+  const almostLine = almostLabel ? '<line class="value-almost" x1="' + left + '" x2="' + right +
+    '" y1="' + y(almost) + '" y2="' + y(almost) + '"/>' : '';
+  const goalBand = goalLabel && almostLabel ? '<rect class="value-goal-band" x="' + left +
+    '" y="' + Math.min(y(goal), y(almost)) + '" width="' + (right - left) +
+    '" height="' + Math.abs(y(goal) - y(almost)) + '"/>' : '';
   const dots = positions.map(point => {
     const active = isSelected(point.date);
     return '<circle cx="' + x(point.x) + '" cy="' + y(point.value) +
@@ -266,11 +273,12 @@ function valueChart(unit, points, firstDate, lastDate, isSelected, goal) {
     '" y="181" text-anchor="end">' + esc(axisDate.format(end)) + '</text>';
   return '<figure class="value-chart"><figcaption>' + esc(unit === 'number' || unit === 'integer' ? 'Recorded value' : unit) +
     (path ? '<span class="value-trend-key">Smoothed trend</span>' : '') +
-    (goalLabel ? '<span class="value-goal-key">' + esc(goalLabel) + '</span>' : '') + '</figcaption>' +
+    (goalLabel ? '<span class="value-goal-key">' + esc(goalLabel) + '</span>' : '') +
+    (almostLabel ? '<span class="value-almost-key">' + esc(almostLabel) + '</span>' : '') + '</figcaption>' +
     '<div class="chart-scroll"><svg viewBox="0 0 ' + width + ' 194" role="img" aria-label="' +
     esc(unit + ' trend, ' + points.length + ' entries. Latest value ' + points.at(-1).label +
-      (goalLabel ? '. ' + goalLabel : '')) + '">' +
-    ticks + goalLine + line + dots + dates + '</svg></div></figure>';
+      (goalLabel ? '. ' + goalLabel : '') + (almostLabel ? '. ' + almostLabel : '')) + '">' +
+    goalBand + ticks + goalLine + almostLine + line + dots + dates + '</svg></div></figure>';
 }
 
 function trendRow(state, id, habit, records, weeks, start, end, trackingStart, selection) {
@@ -296,18 +304,20 @@ function trendRow(state, id, habit, records, weeks, start, end, trackingStart, s
     valueSeries(records.filter(row => row.date >= start), deadline);
   const isSelected = date => Boolean(selection) && (inspectDay && !countHabit ?
     date === selectedDate : periodKey(habit, date) === periodKey(habit, selectedDate));
+  const rubric = goalRubric(settings);
   const values = [...series].map(([unit, points]) => {
-    let goal;
-    if (settings.enabled && !settings.loggingOnly) {
-      if (countHabit) goal = settings.goal;
-      else if (habit.type === 'clock' && unit === 'Clock time' && deadline) goal = clockOrder(deadline, deadline);
-      else if (habit.type === 'number' && settings.numberGoal != null) {
+    const threshold = rule => {
+      if (!settings.enabled || settings.loggingOnly || !rule) return;
+      if (countHabit) return rule.target;
+      const criterion = rule.criterion;
+      if (criterion?.type === 'clock' && unit === 'Clock time') return clockOrder(criterion.value, deadline);
+      if (criterion?.type === 'number') {
         const goalUnit = habit.unit ?? valueUnits.number;
-        if (goalUnit === unit) goal = settings.numberGoal;
-        else if (goalUnit === 'minutes' && unit === 'hours') goal = settings.numberGoal / 60;
+        if (goalUnit === unit) return criterion.value;
+        if (goalUnit === 'minutes' && unit === 'hours') return criterion.value / 60;
       }
-    }
-    return valueChart(unit, points, start, end, isSelected, goal);
+    };
+    return valueChart(unit, points, start, end, isSelected, threshold(rubric.goal), threshold(rubric.almost));
   }).join('') ||
     '<p class="chart-empty">No recorded values in this range.</p>';
   const assigned = Object.keys(effects).filter(effect => state.assignments[effect] === id);

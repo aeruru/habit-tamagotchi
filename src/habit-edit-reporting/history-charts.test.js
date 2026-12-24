@@ -31,6 +31,8 @@ test('daily heatmaps use goal outcomes and value charts retain individual check-
   assert.match(cell(bedtime, today), /heat-open/);
   assert.equal((bedtime.match(/class="value-trend"/g) ?? []).length, 1);
   assert.match(bedtime, /class="value-goal-key">Goal 23:00</);
+  assert.match(bedtime, /class="value-almost-key">Almost goal 23:30</);
+  assert.match(bedtime, /class="value-goal-band"[^>]+height="[1-9]/);
   assert.match(bedtime, /class="value-goal"[^>]+y1="([^"]+)" y2="\1"/);
   assert.equal((bedtime.match(/<circle /g) ?? []).length, 5);
 });
@@ -50,6 +52,7 @@ test('weekly habits show days with check-ins above the weekly outcomes', () => {
   assert.match(exercise, /heat-open[^>]+Week of [^>]+In progress/);
   assert.match(exercise, /Weekly totals/);
   assert.match(exercise, /class="value-goal-key">Goal 3</);
+  assert.match(exercise, /class="value-almost-key">Almost goal 2</);
   assert.match(exercise, /Check-ins per week trend, 2 entries. Latest value 0 check-ins/);
   assert.match(exercise, /<title>[^<]+ · 2 check-ins<\/title>/);
 });
